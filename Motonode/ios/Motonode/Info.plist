@@ -38,6 +38,8 @@
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Motonode uses your location to save delivery addresses, show nearby workshops on the map, confirm pickup for home service, and optionally tag a community post.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Motonode uses the microphone to enable voice-based features.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Motonode needs access to your photos to upload vehicle and RC documents, dealer registration images, chat attachments, and community posts.</string>
 	<key>NSCameraUsageDescription</key>

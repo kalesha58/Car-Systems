@@ -2,13 +2,20 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { AuthRoutes } from '@constants/routes';
 import { useAuth } from '@context/AuthContext';
-import { LoginScreen, OtpVerifyScreen, OnboardingScreen, SignupScreen } from '@screens/auth';
+import {
+  ForgotPasswordScreen,
+  LoginScreen,
+  OtpVerifyScreen,
+  OnboardingScreen,
+  SignupScreen,
+} from '@screens/auth';
 
 export type AuthStackParamList = {
   [AuthRoutes.Onboarding]: undefined;
-  [AuthRoutes.Login]: { prefillEmail?: string } | undefined;
+  [AuthRoutes.Login]: { prefillEmail?: string; resetDone?: boolean } | undefined;
   [AuthRoutes.Signup]: undefined;
-  [AuthRoutes.OtpVerify]: undefined;
+  [AuthRoutes.OtpVerify]: { email: string };
+  [AuthRoutes.ForgotPassword]: { email?: string } | undefined;
 };
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
@@ -23,6 +30,7 @@ export function AuthNavigator() {
       <Stack.Screen name={AuthRoutes.Login} component={LoginScreen} />
       <Stack.Screen name={AuthRoutes.Signup} component={SignupScreen} />
       <Stack.Screen name={AuthRoutes.OtpVerify} component={OtpVerifyScreen} />
+      <Stack.Screen name={AuthRoutes.ForgotPassword} component={ForgotPasswordScreen} />
     </Stack.Navigator>
   );
 }

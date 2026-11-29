@@ -12,14 +12,17 @@ import {
 } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { ReportContentSheet } from '@components/moderation/ReportContentSheet';
 import { useAuth } from '@context/index';
 import { useToast } from '@context/ToastContext';
 import { useColors } from '@hooks/useColors';
 import { blockUser } from '@services/block.service';
-import { likePost, unlikePost } from '@services/post.service';
+import { deletePost, likePost, unlikePost } from '@services/post.service';
+import type { ReportTargetType } from '@services/report.service';
 import type { Post } from '../../types/post';
 import { formatRelativeTime } from '@utils/formatRelativeTime';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 const FEED_WIDTH = Dimensions.get('window').width;
 const DEFAULT_AVATAR =
@@ -29,6 +32,7 @@ interface CommunityPostCardProps {
   post: Post;
   onPostUpdated?: (post: Post) => void;
   onUserBlocked?: (userId: string) => void;
+  onPostHidden?: (postId: string) => void;
 }
 
 function formatCount(count: number) {
@@ -38,13 +42,23 @@ function formatCount(count: number) {
   return String(count);
 }
 
-export function CommunityPostCard({ post, onPostUpdated, onUserBlocked }: CommunityPostCardProps) {
+export function CommunityPostCard({
+  post,
+  onPostUpdated,
+  onUserBlocked,
+  onPostHidden,
+}: CommunityPostCardProps) {
   const colors = useColors();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { showToast } = useToast();
   const [liked, setLiked] = useState(Boolean(post.isLiked));
   const [likes, setLikes] = useState(post.likes);
   const [liking, setLiking] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: ReportTargetType;
+    targetId: string;
+    title: string;
+  } | null>(null);
   const isOwnPost = Boolean(user?.id && user.id === post.userId);
 
   const userName = post.userName ?? 'User';
@@ -96,7 +110,12 @@ export function CommunityPostCard({ post, onPostUpdated, onUserBlocked }: Commun
     }
   };
 
+  const requireSignedIn = (action: string): boolean => {
+    return requireAccount(user, logout, action);
+  };
+
   const confirmBlock = () => {
+    if (!requireSignedIn('block this user')) return;
     Alert.alert(
       'Block user',
       `Block ${userName}? You can unblock them later from Settings → Blocked Accounts.`,
@@ -121,13 +140,49 @@ export function CommunityPostCard({ post, onPostUpdated, onUserBlocked }: Commun
     );
   };
 
+  const confirmDeleteOwn = () => {
+    Alert.alert('Delete post?', 'This permanently removes your post from the community.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deletePost(post.id);
+              showToast('Post deleted', 'success');
+              onPostHidden?.(post.id);
+            } catch {
+              showToast('Could not delete this post', 'error');
+            }
+          })();
+        },
+      },
+    ]);
+  };
+
+  const openReport = (targetType: ReportTargetType, targetId: string, title: string) => {
+    if (!requireSignedIn('report')) return;
+    setReportTarget({ targetType, targetId, title });
+  };
+
   const handleMore = () => {
     lightHaptic();
     const options: Array<{ text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }> = [
       { text: 'Share', onPress: () => void handleShare() },
     ];
-    if (!isOwnPost) {
-      options.push({ text: 'Block user', style: 'destructive', onPress: confirmBlock });
+    if (isOwnPost) {
+      options.push({ text: 'Delete post', style: 'destructive', onPress: confirmDeleteOwn });
+    } else {
+      options.push({
+        text: 'Report Post',
+        onPress: () => openReport('post', post.id, 'Report Post'),
+      });
+      options.push({
+        text: 'Report User',
+        onPress: () => openReport('user', post.userId, 'Report User'),
+      });
+      options.push({ text: 'Block User', style: 'destructive', onPress: confirmBlock });
     }
     options.push({ text: 'Cancel', style: 'cancel' });
     Alert.alert(userName, undefined, options);
@@ -203,6 +258,22 @@ export function CommunityPostCard({ post, onPostUpdated, onUserBlocked }: Commun
       {timeLabel ? (
         <Text style={[styles.time, { color: colors.textTertiary }]}>{timeLabel}</Text>
       ) : null}
+
+      <ReportContentSheet
+        visible={reportTarget != null}
+        onClose={() => setReportTarget(null)}
+        targetType={reportTarget?.targetType ?? 'post'}
+        targetId={reportTarget?.targetId ?? post.id}
+        targetOwnerId={post.userId}
+        title={reportTarget?.title ?? 'Report'}
+        onReported={() => {
+          if (reportTarget?.targetType === 'user') {
+            onUserBlocked?.(post.userId);
+          } else {
+            onPostHidden?.(post.id);
+          }
+        }}
+      />
     </View>
   );
 }

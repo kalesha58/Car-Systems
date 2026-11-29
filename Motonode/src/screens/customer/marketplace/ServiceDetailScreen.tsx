@@ -17,6 +17,7 @@ import { BottomSheet } from '@components/bottomSheet';
 import { CustomerStackRoutes } from '@constants/routes';
 import { useServiceBooking } from '@context/ServiceBookingContext';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
+import { useAuth } from '@context/AuthContext';
 import { useWishlist } from '@context/WishlistContext';
 import { useColors } from '@hooks/useColors';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
@@ -25,6 +26,7 @@ import type { IService } from '@app-types/service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getServiceDurationLabel, getServiceId } from '@utils/displayMappers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import { ServiceDetailSkeleton } from '@components/loaders';
 
 type ServiceDetailScreenProps = NativeStackScreenProps<
@@ -37,6 +39,7 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
   const insets = useSafeAreaInsets();
   const { startBooking, updateBooking } = useServiceBooking();
   const { runWithMobileCheck } = useMobileVerificationGate();
+  const { user, logout } = useAuth();
   const { toggleWishlist, isWishlisted } = useWishlist();
   const { id } = route.params;
   const [service, setService] = useState<IService | null>(null);
@@ -177,6 +180,9 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
           <Pressable
             style={styles.iconBtn}
             onPress={() => {
+              if (!requireAccount(user, logout, 'save items to your wishlist')) {
+                return;
+              }
               lightHaptic();
               toggleWishlist(serviceId);
             }}
@@ -396,6 +402,9 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
         <Pressable
           style={[styles.bookBtn, { backgroundColor: colors.primary }]}
           onPress={() => {
+            if (!requireAccount(user, logout, 'book a service')) {
+              return;
+            }
             void runWithMobileCheck(async () => {
               lightHaptic();
               await startBooking(serviceId);

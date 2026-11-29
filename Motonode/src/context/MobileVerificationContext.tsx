@@ -11,6 +11,7 @@ import { CustomerStackRoutes, RootRoutes } from '@constants/routes';
 import { useAuth } from '@context/AuthContext';
 import { navigationRef } from '@navigation/navigationRef';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 type PendingAction = () => void | Promise<void>;
 
@@ -25,7 +26,7 @@ const MobileVerificationContext = createContext<MobileVerificationContextValue |
 );
 
 export function MobileVerificationProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [sheetVisible, setSheetVisible] = useState(false);
   const pendingActionRef = useRef<PendingAction | null>(null);
   const awaitingVerificationRef = useRef(false);
@@ -44,7 +45,10 @@ export function MobileVerificationProvider({ children }: { children: ReactNode }
 
   const runWithMobileCheck = useCallback(
     async (action: PendingAction) => {
-      if (!user || user.isGuest || user.mobileVerified) {
+      if (!requireAccount(user, logout, 'continue')) {
+        return;
+      }
+      if (user?.mobileVerified) {
         await action();
         return;
       }
@@ -52,7 +56,7 @@ export function MobileVerificationProvider({ children }: { children: ReactNode }
       pendingActionRef.current = action;
       setSheetVisible(true);
     },
-    [user],
+    [logout, user],
   );
 
   const handleLater = useCallback(async () => {

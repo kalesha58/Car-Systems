@@ -38,6 +38,7 @@ const SETTINGS_MENU = [
   { icon: 'file-text', label: 'GST Information', route: DealerStackRoutes.GSTInfo, color: '#7C3AED' },
   { icon: 'smartphone', label: 'UPI Accounts', route: DealerStackRoutes.UPIAccounts, color: '#059669' },
   { icon: 'bell', label: 'Notification Settings', route: DealerStackRoutes.NotificationSettings, color: '#F59E0B' },
+  { icon: 'user-x', label: 'Delete Account', route: DealerStackRoutes.DeleteAccount, color: '#E60012' },
 ];
 
 export function StoreSettingsScreen({ navigation }: Props) {
@@ -161,7 +162,7 @@ export function StoreSettingsScreen({ navigation }: Props) {
                 <View style={[styles.settingsIconBox, { backgroundColor: item.color + '15' }]}>
                   <Feather name={item.icon as any} size={15} color={item.color} />
                 </View>
-                <Text style={[styles.settingsLabel, { color: colors.textPrimary }]}>{item.label}</Text>
+                <Text style={[styles.settingsLabel, { color: item.route === DealerStackRoutes.DeleteAccount ? colors.destructive : colors.textPrimary }]}>{item.label}</Text>
                 <Feather name="chevron-right" size={16} color={colors.textTertiary} />
               </Pressable>
               {idx < SETTINGS_MENU.length - 1 && <View style={[styles.divider, { backgroundColor: colors.border }]} />}

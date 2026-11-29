@@ -19,8 +19,10 @@ import Feather from 'react-native-vector-icons/Feather';
 import { useColors } from '@hooks/useColors';
 import { useChat } from '@context/ChatContext';
 import { ChatBubble, MessageInput, TypingIndicator, DealerHeader, GroupHeader } from '@components/chat/index';
+import { ReportContentSheet } from '@components/moderation/ReportContentSheet';
 import { CustomerStackRoutes } from '@constants/routes';
 import { blockUser } from '@services/block.service';
+import type { ReportTargetType } from '@services/report.service';
 import { lightHaptic } from '@utils/haptics';
 import auth from '@react-native-firebase/auth';
 import type { Message } from '../../../types/chat';
@@ -47,6 +49,13 @@ export function ChatScreen() {
   const [replyMessage, setReplyMessage] = useState<Message | null>(null);
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [hiddenMessageIds, setHiddenMessageIds] = useState<string[]>([]);
+  const [reportTarget, setReportTarget] = useState<{
+    targetType: ReportTargetType;
+    targetId: string;
+    targetOwnerId?: string;
+    title: string;
+  } | null>(null);
 
   // Group messages by date
   const chatItems = useMemo(() => {
@@ -54,6 +63,7 @@ export function ChatScreen() {
     let lastDateStr = '';
 
     activeMessages.forEach((msg: Message) => {
+      if (hiddenMessageIds.includes(msg.id)) return;
       const msgDate = new Date(msg.createdAt);
       const dateStr = msgDate.toDateString();
 
@@ -72,7 +82,7 @@ export function ChatScreen() {
     });
 
     return items;
-  }, [activeMessages]);
+  }, [activeMessages, hiddenMessageIds]);
 
   // Scroll to bottom when list grows
   useEffect(() => {
@@ -135,6 +145,8 @@ export function ChatScreen() {
     setMenuVisible(true);
   };
 
+  const currentUid = auth().currentUser?.uid || '';
+
   const handleReplyAction = () => {
     setMenuVisible(false);
     if (selectedMessage) {
@@ -142,14 +154,34 @@ export function ChatScreen() {
     }
   };
 
-  const handleForwardAction = () => {
+  const openReport = (
+    targetType: ReportTargetType,
+    targetId: string,
+    title: string,
+    targetOwnerId?: string,
+  ) => {
     setMenuVisible(false);
-    Alert.alert('Forward Message', 'Forwarding functionality placeholder.');
+    setReportTarget({ targetType, targetId, targetOwnerId, title });
   };
 
-  const handleDeleteAction = () => {
-    setMenuVisible(false);
-    Alert.alert('Delete Message', 'Message deleted successfully.');
+  const showParticipantActions = (participantId?: string, participantName?: string) => {
+    if (!participantId) {
+      Alert.alert('Unable to continue', 'This account could not be identified.');
+      return;
+    }
+    const displayName = participantName || 'this user';
+    Alert.alert(displayName, undefined, [
+      {
+        text: 'Report User',
+        onPress: () => openReport('user', participantId, 'Report User', participantId),
+      },
+      {
+        text: 'Block User',
+        style: 'destructive',
+        onPress: () => handleBlockParticipant(participantId, displayName),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const renderDateSeparator = (date: Date) => {
@@ -193,6 +225,12 @@ export function ChatScreen() {
           onViewProducts={() => navigation.navigate(CustomerStackRoutes.DealerStore, { id: activeConversation.otherParticipantId || 'dealer_1' })}
           onViewStore={() => navigation.navigate(CustomerStackRoutes.DealerStore, { id: activeConversation.otherParticipantId || 'dealer_1' })}
           onAskAI={() => navigation.navigate(CustomerStackRoutes.AiAssistant)}
+          onMenu={() =>
+            showParticipantActions(
+              activeConversation.otherParticipantId,
+              activeConversation.otherParticipantName,
+            )
+          }
         />
       );
     }
@@ -206,13 +244,16 @@ export function ChatScreen() {
           onBack={() => navigation.goBack()}
           onHeaderPress={() => navigation.navigate(CustomerStackRoutes.GroupInfo)}
           onMenu={() => {
-            Alert.alert('Group Actions', 'Leave Group?', [
+            Alert.alert('Group actions', undefined, [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Leave', style: 'destructive', onPress: () => {
+              {
+                text: 'Leave group',
+                style: 'destructive',
+                onPress: () => {
                   leaveGroup(activeConversation.id);
                   navigation.goBack();
-                }
-              }
+                },
+              },
             ]);
           }}
         />
@@ -252,13 +293,13 @@ export function ChatScreen() {
           <Pressable
             style={styles.headerBtn}
             onPress={() =>
-              handleBlockParticipant(
+              showParticipantActions(
                 activeConversation.otherParticipantId,
                 activeConversation.otherParticipantName,
               )
             }
           >
-            <Feather name="slash" size={18} color={colors.textPrimary} />
+            <Feather name="more-vertical" size={18} color={colors.textPrimary} />
           </Pressable>
         </View>
       </View>
@@ -347,18 +388,74 @@ export function ChatScreen() {
               <Text style={[styles.modalItemText, { color: colors.textPrimary }]}>Reply</Text>
             </Pressable>
 
-            <Pressable style={styles.modalItem} onPress={handleForwardAction}>
-              <Feather name="corner-up-right" size={18} color={colors.textPrimary} />
-              <Text style={[styles.modalItemText, { color: colors.textPrimary }]}>Forward</Text>
-            </Pressable>
-
-            <Pressable style={styles.modalItem} onPress={handleDeleteAction}>
-              <Feather name="trash-2" size={18} color={colors.destructive} />
-              <Text style={[styles.modalItemText, { color: colors.destructive }]}>Delete for everyone</Text>
-            </Pressable>
+            {selectedMessage && selectedMessage.senderId !== currentUid ? (
+              <>
+                <Pressable
+                  style={styles.modalItem}
+                  onPress={() =>
+                    openReport(
+                      'message',
+                      selectedMessage.id,
+                      'Report Message',
+                      selectedMessage.senderId,
+                    )
+                  }
+                >
+                  <Feather name="flag" size={18} color={colors.textPrimary} />
+                  <Text style={[styles.modalItemText, { color: colors.textPrimary }]}>
+                    Report Message
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={styles.modalItem}
+                  onPress={() =>
+                    openReport(
+                      'user',
+                      selectedMessage.senderId,
+                      'Report User',
+                      selectedMessage.senderId,
+                    )
+                  }
+                >
+                  <Feather name="user-x" size={18} color={colors.textPrimary} />
+                  <Text style={[styles.modalItemText, { color: colors.textPrimary }]}>
+                    Report User
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={styles.modalItem}
+                  onPress={() => {
+                    setMenuVisible(false);
+                    handleBlockParticipant(
+                      selectedMessage.senderId,
+                      activeConversation.otherParticipantName,
+                    );
+                  }}
+                >
+                  <Feather name="slash" size={18} color={colors.destructive} />
+                  <Text style={[styles.modalItemText, { color: colors.destructive }]}>
+                    Block User
+                  </Text>
+                </Pressable>
+              </>
+            ) : null}
           </View>
         </Pressable>
       </Modal>
+
+      <ReportContentSheet
+        visible={reportTarget != null}
+        onClose={() => setReportTarget(null)}
+        targetType={reportTarget?.targetType ?? 'message'}
+        targetId={reportTarget?.targetId ?? ''}
+        targetOwnerId={reportTarget?.targetOwnerId}
+        title={reportTarget?.title ?? 'Report'}
+        onReported={() => {
+          if (reportTarget?.targetType === 'message' && reportTarget.targetId) {
+            setHiddenMessageIds((current) => [...current, reportTarget.targetId]);
+          }
+        }}
+      />
     </View>
   );
 }

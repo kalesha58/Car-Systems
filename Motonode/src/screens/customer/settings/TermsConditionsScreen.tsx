@@ -60,7 +60,7 @@ const SECTIONS: Array<{ heading: string; body: string[] }> = [
     heading: '5. Acceptable use',
     body: [
       'Do not misuse the app: no fraud, harassment, scraping, reverse engineering, or attempts to disrupt the service or access other users\u2019 data.',
-      'You may block accounts you do not wish to be contacted by, and report content that breaches these terms.',
+      'You may block accounts you do not wish to be contacted by. Report a community post from ⋯ → Report Post, report a chat message by long-pressing it, or report a user from the same menus. Motonode reviews reports and can remove content or restrict accounts.',
     ],
   },
   {

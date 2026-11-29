@@ -21,6 +21,7 @@ export interface Conversation {
   image?: string;
   admins?: string[];
   participantNames?: Record<string, string>;
+  otherParticipantId?: string;
   otherParticipantName?: string;
   otherParticipantAvatar?: string;
   isOtherParticipantOnline?: boolean;

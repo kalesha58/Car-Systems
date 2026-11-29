@@ -18,10 +18,11 @@ import Feather from 'react-native-vector-icons/Feather';
 import { ChromeHeader } from '@components/common';
 
 import { CustomerStackRoutes } from '@constants/routes';
-import { useCart } from '@context/index';
+import { useAuth, useCart } from '@context/index';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { useColors } from '@hooks/useColors';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { isGuestUser } from '@utils/requireAccount';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
 import { formatCurrency, getProductId } from '@utils/displayMappers';
 import { computeCartPricing, type AppliedCoupon } from '@utils/cartPricing';
@@ -105,6 +106,7 @@ export function CheckoutScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
   const { items } = useCart();
+  const { user } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon>(route.params?.coupon ?? null);
   const [addresses, setAddresses] = useState<IAddress[]>([]);
@@ -115,6 +117,9 @@ export function CheckoutScreen({ navigation, route }: Props) {
   const { payable: orderTotal, amountSaved, couponDiscount } = pricing;
 
   const loadAddresses = useCallback(async () => {
+    if (isGuestUser(user)) {
+      return;
+    }
     try {
       const list = await getSavedAddresses();
       setAddresses(list);
@@ -126,7 +131,7 @@ export function CheckoutScreen({ navigation, route }: Props) {
     } catch (err) {
       console.log('Failed to fetch addresses in checkout:', err);
     }
-  }, []);
+  }, [user]);
 
   useFocusEffect(
     useCallback(() => {

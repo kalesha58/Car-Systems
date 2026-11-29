@@ -21,6 +21,7 @@ import { sendAiMessage } from '@services/ai.service';
 import { listenMessages, sendMessage, sanitizeFirestoreData, clearConversationMessages } from '@services/chat.service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import type { Message } from '../../../types/chat';
 import auth from '@react-native-firebase/auth';
 
@@ -34,7 +35,7 @@ const QUICK_ACTIONS = [
 export function AIChatScreen() {
   const colors = useColors();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   const flatListRef = useRef<FlatList>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -122,6 +123,9 @@ export function AIChatScreen() {
   }, [messages.length]);
 
   const handleSendText = async (text: string) => {
+    if (!requireAccount(user, logout, 'chat with Moto AI')) {
+      return;
+    }
     const firebaseUid = auth().currentUser?.uid;
     if (!text.trim() || !conversationId || !user || !firebaseUid) return;
     lightHaptic();

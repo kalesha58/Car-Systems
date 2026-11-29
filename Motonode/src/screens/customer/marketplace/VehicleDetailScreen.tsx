@@ -17,6 +17,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import { ChromeHeader } from '@components/common';
 
 import { CustomerStackRoutes } from '@constants/routes';
+import { useAuth } from '@context/AuthContext';
 import { useColors } from '@hooks/useColors';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { createTestDrive } from '@services/testDrive.service';
@@ -26,6 +27,7 @@ import { getApiErrorMessage } from '@utils/apiHelpers';
 import { toApiTimeHHmm } from '@utils/bookingMappers';
 import { getVehicleDisplayName, getVehicleId } from '@utils/displayMappers';
 import { successHaptic, lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import { VehicleDetailSkeleton } from '@components/loaders';
 
 const { height: screenHeight } = Dimensions.get('window');
@@ -49,6 +51,7 @@ type VehicleDetailScreenProps = NativeStackScreenProps<
 export function VehicleDetailScreen({ route, navigation }: VehicleDetailScreenProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const { id } = route.params;
   const [vehicle, setVehicle] = useState<IDealerVehicle | null>(null);
@@ -141,6 +144,9 @@ export function VehicleDetailScreen({ route, navigation }: VehicleDetailScreenPr
   }
 
   const handleBookTestDrive = () => {
+    if (!requireAccount(user, logout, 'book a test drive')) {
+      return;
+    }
     lightHaptic();
     setIsBookingModalVisible(true);
   };

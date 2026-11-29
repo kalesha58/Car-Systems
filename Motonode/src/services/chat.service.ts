@@ -243,6 +243,7 @@ export function listenConversations(
             pinned: data.pinned || {},
             muted: data.muted || {},
             archived: data.archived || {},
+            otherParticipantId: otherUserId,
             otherParticipantName,
             otherParticipantAvatar,
             isVerifiedDealer,

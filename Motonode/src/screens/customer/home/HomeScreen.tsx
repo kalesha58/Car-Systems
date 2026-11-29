@@ -20,12 +20,14 @@ import { ProductCard } from '@components/cards/ProductCard';
 import { VehicleCard } from '@components/cards/VehicleCard';
 import { ServiceCard } from '@components/cards/ServiceCard';
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
+import { useAuth } from '@context/AuthContext';
 import { useDealerVehiclesCatalog, useProducts, useServicesCatalog } from '@hooks/useCatalogData';
 import { useBreakpoint } from '@hooks/useBreakpoint';
 import { useColors } from '@hooks/useColors';
 import { useTabBarBottomPadding } from '@hooks/useTabBarBottomPadding';
 import { useDeliveryAddress } from '@hooks/useDeliveryAddress';
 import { getProductId, getVehicleId, getServiceId } from '@utils/displayMappers';
+import { requireAccount } from '@utils/requireAccount';
 import type { CustomerTabParamList as NavigationParamList } from '@navigation/CustomerTabsNavigator';
 import { spacing } from '@theme/spacing';
 import { HorizontalProductsSkeleton, HorizontalVehiclesSkeleton, HorizontalServicesSkeleton } from '@components/loaders';
@@ -51,6 +53,7 @@ export function HomeScreen() {
   const colors = useColors();
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { featuredColumns, serviceColumns, contentPadding, isDesktop } = useBreakpoint();
+  const { user, logout } = useAuth();
 
   const tabBarPadding = useTabBarBottomPadding();
   const { displayLabel: deliveryLabel } = useDeliveryAddress();
@@ -157,7 +160,12 @@ export function HomeScreen() {
       >
         <ContentContainer padded={false} style={{ paddingHorizontal: contentPadding }}>
         <BannerCarousel
-          onAiPress={() => navigation.navigate(CustomerStackRoutes.AiAssistant)}
+          onAiPress={() => {
+            if (!requireAccount(user, logout, 'chat with Moto AI')) {
+              return;
+            }
+            navigation.navigate(CustomerStackRoutes.AiAssistant);
+          }}
           onPromoPress={() => navigation.navigate(CustomerTabRoutes.Marketplace)}
           onTestDrivePress={() =>
             navigation.navigate(CustomerTabRoutes.Marketplace, { initialTab: 3 })

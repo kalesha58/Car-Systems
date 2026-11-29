@@ -21,6 +21,7 @@ import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
 import { useAuth } from '@context/index';
 import { useColors } from '@hooks/useColors';
 import { successHaptic, lightHaptic } from '@utils/haptics';
+import { isGuestUser } from '@utils/requireAccount';
 import { getProfileStats, type ProfileStats } from '@services/profile.service';
 import type { CustomerTabParamList } from '@navigation/CustomerTabsNavigator';
 
@@ -58,6 +59,7 @@ export function CustomerProfileScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<CustomerProfileScreenNavigationProp>();
   const { user, logout } = useAuth();
+  const isGuest = isGuestUser(user);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [stats, setStats] = useState<ProfileStats | null>(null);
@@ -68,6 +70,10 @@ export function CustomerProfileScreen() {
       let cancelled = false;
 
       const loadStats = async () => {
+        if (isGuest) {
+          if (!cancelled) setStats(null);
+          return;
+        }
         try {
           const result = await getProfileStats();
           if (!cancelled) setStats(result);
@@ -80,8 +86,13 @@ export function CustomerProfileScreen() {
       return () => {
         cancelled = true;
       };
-    }, []),
+    }, [isGuest]),
   );
+
+  const handleSignIn = () => {
+    lightHaptic();
+    void logout();
+  };
 
   const handleLogoutConfirm = async () => {
     setLoggingOut(true);
@@ -121,6 +132,7 @@ export function CustomerProfileScreen() {
         { icon: 'map-pin', label: 'Saved Addresses', sublabel: 'View and manage your addresses', action: () => navigation.navigate(CustomerStackRoutes.SavedAddresses as any) },
         { icon: 'credit-card', label: 'Payment Methods', sublabel: 'Manage cards and wallets', action: () => navigation.navigate(CustomerStackRoutes.PaymentMethods) },
         { icon: 'heart', label: 'Wishlist', sublabel: "Items you've saved", action: () => navigation.navigate(CustomerStackRoutes.Wishlist) },
+        { icon: 'settings', label: 'Settings', sublabel: 'Notifications, privacy and delete account', action: () => navigation.navigate(CustomerStackRoutes.Settings) },
       ],
     },
     {
@@ -165,29 +177,42 @@ export function CustomerProfileScreen() {
               <Image source={{ uri: user.avatar }} style={styles.avatar} />
             ) : (
               <View style={[styles.avatarPlaceholder, { backgroundColor: colors.primarySubtle }]}>
-                <Text style={[styles.avatarInitial, { color: colors.link }]}>{user?.name?.[0] ?? 'U'}</Text>
+                <Text style={[styles.avatarInitial, { color: colors.link }]}>
+                  {isGuest ? 'G' : user?.name?.[0] ?? 'U'}
+                </Text>
               </View>
             )}
             
             <View style={styles.profileInfo}>
-              <Text style={[styles.profileName, { color: colors.textPrimary }]}>{user?.name ?? 'Arjun Sharma'}</Text>
-              <Text style={[styles.profileEmail, { color: colors.textSecondary }]}>{user?.email ?? 'arjun@example.com'}</Text>
+              <Text style={[styles.profileName, { color: colors.textPrimary }]}>
+                {isGuest ? 'Guest' : user?.name ?? 'Arjun Sharma'}
+              </Text>
+              <Text style={[styles.profileEmail, { color: colors.textSecondary }]}>
+                {isGuest
+                  ? 'Sign in to save orders, wishlist, and bookings'
+                  : user?.email ?? 'arjun@example.com'}
+              </Text>
               
               <View style={styles.metaBadgesRow}>
                 <View style={[styles.customerBadge, { backgroundColor: colors.primarySubtle }]}>
                   <Feather name="user" size={10} color={colors.link} style={{ marginRight: 4 }} />
-                  <Text style={[styles.customerBadgeText, { color: colors.link }]}>Customer</Text>
-                </View>
-                
-                <View style={styles.locationContainer}>
-                  <Feather name="map-pin" size={10} color={colors.textSecondary} style={{ marginRight: 4 }} />
-                  <Text style={[styles.locationText, { color: colors.textSecondary }]}>
-                    {user?.location ?? 'Koramangala, Bengaluru'}
+                  <Text style={[styles.customerBadgeText, { color: colors.link }]}>
+                    {isGuest ? 'Guest' : 'Customer'}
                   </Text>
                 </View>
+                
+                {!isGuest ? (
+                  <View style={styles.locationContainer}>
+                    <Feather name="map-pin" size={10} color={colors.textSecondary} style={{ marginRight: 4 }} />
+                    <Text style={[styles.locationText, { color: colors.textSecondary }]}>
+                      {user?.location ?? 'Koramangala, Bengaluru'}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </View>
 
+            {!isGuest ? (
             <Pressable
               style={[styles.editBtn, { backgroundColor: colors.muted }]}
               onPress={() => {
@@ -198,8 +223,11 @@ export function CustomerProfileScreen() {
             >
               <Feather name="edit-2" size={15} color={colors.icon} />
             </Pressable>
+            ) : null}
           </View>
 
+          {!isGuest ? (
+          <>
           <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
 
           {/* Inline stats block */}
@@ -238,11 +266,39 @@ export function CustomerProfileScreen() {
               <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Reviews</Text>
             </View>
           </View>
+          </>
+          ) : (
+            <View style={styles.guestActions}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.guestSignInBtn,
+                  { backgroundColor: colors.primary, opacity: pressed ? 0.9 : 1 },
+                ]}
+                onPress={handleSignIn}
+              >
+                <Text style={[styles.guestSignInText, { color: colors.primaryForeground }]}>
+                  Sign In
+                </Text>
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.guestSignUpBtn,
+                  { borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
+                ]}
+                onPress={handleSignIn}
+              >
+                <Text style={[styles.guestSignUpText, { color: colors.textPrimary }]}>
+                  Sign Up
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
         </View>
 
         {/* Menu Sections */}
-        {menuSections.map((section) => (
+        {!isGuest
+          ? menuSections.map((section) => (
           <View key={section.title} style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>{section.title.toUpperCase()}</Text>
             <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -271,8 +327,10 @@ export function CustomerProfileScreen() {
               ))}
             </View>
           </View>
-        ))}
+        ))
+          : null}
 
+        {!isGuest ? (
         <Pressable
           style={({ pressed }) => [styles.logoutBtn, { borderColor: colors.destructive, opacity: pressed ? 0.8 : 1 }]}
           onPress={() => {
@@ -283,8 +341,9 @@ export function CustomerProfileScreen() {
           <Feather name="log-out" size={18} color={colors.destructive} />
           <Text style={[styles.logoutText, { color: colors.destructive }]}>Sign Out</Text>
         </Pressable>
+        ) : null}
 
-        <Text style={[styles.version, { color: colors.textTertiary }]}>Motonode v1.0.0</Text>
+        <Text style={[styles.version, { color: colors.textTertiary }]}>Motonode v1.19.0</Text>
       </ScrollView>
 
       <LogoutModal
@@ -389,5 +448,21 @@ const styles = StyleSheet.create({
   menuSublabel: { fontSize: 10, marginTop: 2 },
   logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 14, borderWidth: 1, marginBottom: 16 },
   logoutText: { fontSize: 13, fontFamily: 'Inter_700Bold' },
+  guestActions: { marginTop: 16, gap: 10 },
+  guestSignInBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 14,
+  },
+  guestSignInText: { fontSize: 15, fontFamily: 'Inter_700Bold' },
+  guestSignUpBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  guestSignUpText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
   version: { textAlign: 'center', fontSize: 11, fontFamily: 'Inter_400Regular', marginBottom: 8 },
 });

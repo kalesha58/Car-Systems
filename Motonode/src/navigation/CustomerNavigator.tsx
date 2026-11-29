@@ -50,6 +50,7 @@ import {
   CustomerNotificationSettingsScreen,
   AppPermissionsScreen,
   TermsConditionsScreen,
+  CommunityGuidelinesScreen,
   PrivacyPolicyScreen,
   CustomerHelpSupportScreen,
   DeleteAccountScreen,
@@ -112,6 +113,7 @@ export type CustomerStackParamList = {
   [CustomerStackRoutes.ChangePassword]: undefined;
   [CustomerStackRoutes.CustomerNotificationSettings]: undefined;
   [CustomerStackRoutes.TermsConditions]: undefined;
+  [CustomerStackRoutes.CommunityGuidelines]: undefined;
   [CustomerStackRoutes.PrivacyPolicy]: undefined;
   [CustomerStackRoutes.AppPermissions]: undefined;
   [CustomerStackRoutes.CustomerHelpSupport]: undefined;
@@ -223,6 +225,10 @@ export function CustomerNavigator() {
       <Stack.Screen
         name={CustomerStackRoutes.TermsConditions}
         component={TermsConditionsScreen}
+      />
+      <Stack.Screen
+        name={CustomerStackRoutes.CommunityGuidelines}
+        component={CommunityGuidelinesScreen}
       />
       <Stack.Screen
         name={CustomerStackRoutes.PrivacyPolicy}

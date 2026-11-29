@@ -3,6 +3,7 @@ export const AuthRoutes = {
   Login: 'Login',
   Signup: 'Signup',
   OtpVerify: 'OtpVerify',
+  ForgotPassword: 'ForgotPassword',
 } as const;
 
 export const CustomerTabRoutes = {
@@ -56,6 +57,7 @@ export const CustomerStackRoutes = {
   ChangePassword: 'ChangePassword',
   CustomerNotificationSettings: 'CustomerNotificationSettings',
   TermsConditions: 'TermsConditions',
+  CommunityGuidelines: 'CommunityGuidelines',
   PrivacyPolicy: 'PrivacyPolicy',
   AppPermissions: 'AppPermissions',
   CustomerHelpSupport: 'CustomerHelpSupport',

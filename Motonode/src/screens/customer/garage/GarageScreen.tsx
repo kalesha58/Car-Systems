@@ -38,6 +38,7 @@ import { extractAuthErrorMessage } from '@utils/authErrors';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getOrderId, getServiceId } from '@utils/displayMappers';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 type GarageScreenNavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<CustomerTabParamList, typeof CustomerTabRoutes.Garage>,
@@ -59,7 +60,7 @@ export function GarageScreen() {
   const colors = useColors();
   const navigation = useNavigation<GarageScreenNavigationProp>();
   const route = useRoute();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { getCustomerBookings } = useBookings();
   const { startBookingFromGarage } = useServiceBooking();
   const [activeTab, setActiveTab] = useState(0);
@@ -159,8 +160,7 @@ export function GarageScreen() {
 
   const handleAddVehicle = () => {
     lightHaptic();
-    if (user?.isGuest) {
-      Alert.alert('Sign in required', 'Please sign in to add a vehicle to your garage.');
+    if (!requireAccount(user, logout, 'add a vehicle to your garage')) {
       return;
     }
     navigation.navigate(CustomerStackRoutes.AddVehicle);
@@ -174,6 +174,9 @@ export function GarageScreen() {
 
   const triggerBooking = (vehicleId: string) => {
     lightHaptic();
+    if (!requireAccount(user, logout, 'book a service')) {
+      return;
+    }
     const serviceId = getServiceId(services[0]) || '';
     if (!serviceId) {
       Alert.alert('No Services', 'No services are available to book right now.');

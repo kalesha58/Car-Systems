@@ -14,6 +14,26 @@ interface LoginApiResponse {
   requiresPolicyAcceptance?: boolean;
   currentTermsVersion?: string;
   currentPrivacyVersion?: string;
+  emailVerificationRequired?: boolean;
+  email?: string;
+}
+
+export interface EmailOtpMeta {
+  email: string;
+  otpLength?: number;
+  otpExpiresInSeconds?: number;
+  resendAfterSeconds?: number;
+}
+
+/** Thrown by login() when the account still needs its signup email OTP verified. */
+export class EmailVerificationRequiredError extends Error {
+  readonly email: string;
+
+  constructor(email: string) {
+    super('Please verify your email to continue');
+    this.name = 'EmailVerificationRequiredError';
+    this.email = email;
+  }
 }
 
 async function persistAuthSession(token: string): Promise<void> {
@@ -29,11 +49,23 @@ export async function login(email: string, password: string): Promise<LoginResul
   });
 
   const data = response.data;
+
+  if (data.emailVerificationRequired) {
+    throw new EmailVerificationRequiredError(data.email ?? email.trim().toLowerCase());
+  }
+
+  return completeAuthResponse(data, 'Invalid login response');
+}
+
+async function completeAuthResponse(
+  data: LoginApiResponse,
+  invalidMessage: string,
+): Promise<LoginResult> {
   const token = data.token;
   const user = data.Response;
 
   if (!token || !user) {
-    throw new Error('Invalid login response');
+    throw new Error(invalidMessage);
   }
 
   await persistAuthSession(token);
@@ -87,6 +119,36 @@ export async function signup(
   }
 
   return response.data.Response;
+}
+
+export async function verifyEmailOtp(email: string, otp: string): Promise<LoginResult> {
+  const response = await publicApi.post<LoginApiResponse>('/auth/email-otp/verify', {
+    email: email.trim().toLowerCase(),
+    otp: otp.replace(/\s/g, ''),
+  });
+
+  return completeAuthResponse(response.data, 'Invalid verify response');
+}
+
+export async function resendEmailOtp(email: string): Promise<EmailOtpMeta> {
+  const response = await publicApi.post<EmailOtpMeta>('/auth/email-otp/resend', {
+    email: email.trim().toLowerCase(),
+  });
+
+  return response.data;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await publicApi.post('/auth/forgot-password', { email: email.trim().toLowerCase() });
+}
+
+export async function resetPassword(email: string, code: string, password: string): Promise<void> {
+  await publicApi.post('/auth/reset-password', {
+    email: email.trim().toLowerCase(),
+    code: code.replace(/\s/g, ''),
+    password,
+    confirmPassword: password,
+  });
 }
 
 export async function logout(): Promise<void> {

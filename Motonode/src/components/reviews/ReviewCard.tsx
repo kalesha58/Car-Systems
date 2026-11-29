@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { ReportContentSheet } from '@components/moderation/ReportContentSheet';
 import { useColors } from '@hooks/useColors';
 import type { IReview } from '@app-types/review';
+import { lightHaptic } from '@utils/haptics';
 
 import { StarRating } from './StarRating';
 
@@ -12,6 +14,7 @@ interface ReviewCardProps {
   isOwn?: boolean;
   onEdit?: () => void;
   onDelete?: () => void;
+  onHidden?: (reviewId: string) => void;
 }
 
 function formatReviewDate(iso: string): string {
@@ -33,8 +36,9 @@ function getInitials(name: string): string {
     .join('');
 }
 
-export function ReviewCard({ review, isOwn = false, onEdit, onDelete }: ReviewCardProps) {
+export function ReviewCard({ review, isOwn = false, onEdit, onDelete, onHidden }: ReviewCardProps) {
   const colors = useColors();
+  const [reportOpen, setReportOpen] = useState(false);
 
   return (
     <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -82,12 +86,32 @@ export function ReviewCard({ review, isOwn = false, onEdit, onDelete }: ReviewCa
               </Pressable>
             ) : null}
           </View>
-        ) : null}
+        ) : (
+          <Pressable
+            hitSlop={8}
+            onPress={() => {
+              lightHaptic();
+              setReportOpen(true);
+            }}
+          >
+            <Feather name="more-horizontal" size={16} color={colors.textSecondary} />
+          </Pressable>
+        )}
       </View>
 
       {review.comment ? (
         <Text style={[styles.comment, { color: colors.textSecondary }]}>{review.comment}</Text>
       ) : null}
+
+      <ReportContentSheet
+        visible={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="review"
+        targetId={review.id}
+        targetOwnerId={review.userId}
+        title="Report review"
+        onReported={() => onHidden?.(review.id)}
+      />
     </View>
   );
 }

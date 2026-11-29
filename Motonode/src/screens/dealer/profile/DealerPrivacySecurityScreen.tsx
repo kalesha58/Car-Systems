@@ -169,9 +169,9 @@ export function DealerPrivacySecurityScreen({ navigation }: Props) {
               <Feather name="user-x" size={16} color="#E60012" />
             </View>
             <View style={styles.textWrap}>
-              <Text style={[styles.label, { color: '#E60012' }]}>Deactivate or delete account</Text>
+              <Text style={[styles.label, { color: '#E60012' }]}>Delete Account</Text>
               <Text style={[styles.sublabel, { color: colors.textSecondary }]}>
-                Pause or permanently remove this dealer account
+                Permanently remove this dealer account, or deactivate it
               </Text>
             </View>
             <Feather name="chevron-right" size={16} color={colors.textTertiary} />

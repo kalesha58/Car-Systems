@@ -8,7 +8,9 @@ import React, {
   type ReactNode,
 } from 'react';
 
+import { useAuth } from '@context/AuthContext';
 import { getJSON, setJSON, StorageKeys } from '@storage/index';
+import { requireAccount } from '@utils/requireAccount';
 
 interface WishlistContextValue {
   wishlist: string[];
@@ -19,6 +21,7 @@ interface WishlistContextValue {
 const WishlistContext = createContext<WishlistContextValue | undefined>(undefined);
 
 export function WishlistProvider({ children }: { children: ReactNode }) {
+  const { user, logout } = useAuth();
   const [wishlist, setWishlist] = useState<string[]>([]);
 
   useEffect(() => {
@@ -30,12 +33,15 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleWishlist = useCallback((id: string) => {
+    if (!requireAccount(user, logout, 'save items to your wishlist')) {
+      return;
+    }
     setWishlist(prev => {
       const updated = prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id];
       void setJSON(StorageKeys.WISHLIST, updated);
       return updated;
     });
-  }, []);
+  }, [logout, user]);
 
   const isWishlisted = useCallback((id: string) => wishlist.includes(id), [wishlist]);
 

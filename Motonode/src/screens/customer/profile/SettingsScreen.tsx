@@ -15,6 +15,7 @@ import Feather from 'react-native-vector-icons/Feather';
 
 import { CustomerStackRoutes } from '@constants/routes';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
+import { useAuth } from '@context/index';
 import { useTheme } from '@context/ThemeContext';
 import { useColors } from '@hooks/useColors';
 import { lightHaptic } from '@utils/haptics';
@@ -25,6 +26,7 @@ type SettingsRoute =
   | typeof CustomerStackRoutes.ChangePassword
   | typeof CustomerStackRoutes.AppPermissions
   | typeof CustomerStackRoutes.TermsConditions
+  | typeof CustomerStackRoutes.CommunityGuidelines
   | typeof CustomerStackRoutes.PrivacyPolicy
   | typeof CustomerStackRoutes.CustomerHelpSupport
   | typeof CustomerStackRoutes.DeleteAccount;
@@ -102,6 +104,12 @@ const SETTINGS_SECTIONS: MenuSection[] = [
         sublabel: 'Rules for using Motonode',
         route: CustomerStackRoutes.TermsConditions,
       },
+      {
+        icon: 'users',
+        label: 'Community Guidelines',
+        sublabel: 'How to report, block and stay safe',
+        route: CustomerStackRoutes.CommunityGuidelines,
+      },
     ],
   },
   {
@@ -109,8 +117,8 @@ const SETTINGS_SECTIONS: MenuSection[] = [
     rows: [
       {
         icon: 'user-x',
-        label: 'Deactivate or Delete Account',
-        sublabel: 'Pause or permanently remove your account',
+        label: 'Delete Account',
+        sublabel: 'Permanently remove your account, or deactivate it',
         route: CustomerStackRoutes.DeleteAccount,
         destructive: true,
       },
@@ -121,9 +129,17 @@ const SETTINGS_SECTIONS: MenuSection[] = [
 export function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { isDark, setTheme } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<CustomerStackParamList>>();
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
+  const visibleSections = SETTINGS_SECTIONS.map((section) => ({
+    ...section,
+    rows:
+      user?.isGuest && section.title === 'Account'
+        ? section.rows.filter((row) => row.route !== CustomerStackRoutes.DeleteAccount)
+        : section.rows,
+  })).filter((section) => section.rows.length > 0);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -165,7 +181,7 @@ export function SettingsScreen() {
           </View>
         </View>
 
-        {SETTINGS_SECTIONS.map((section) => (
+        {visibleSections.map((section) => (
           <View key={section.title} style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.textTertiary }]}>
               {section.title.toUpperCase()}
@@ -219,7 +235,7 @@ export function SettingsScreen() {
           </View>
         ))}
 
-        <Text style={[styles.version, { color: colors.textTertiary }]}>Motonode v1.0.0</Text>
+        <Text style={[styles.version, { color: colors.textTertiary }]}>Motonode v1.19.0</Text>
       </ScrollView>
     </View>
   );

@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   FlatList,
   Platform,
   Pressable,
@@ -9,17 +8,14 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Feather from 'react-native-vector-icons/Feather';
 
-import { AuthRoutes } from '@constants/routes';
 import { useAuth } from '@context/index';
+import { useBreakpoint } from '@hooks/useBreakpoint';
 import { useColors } from '@hooks/useColors';
 import { lightHaptic } from '@utils/haptics';
-
-const { width } = Dimensions.get('window');
 
 const SLIDES = [
   {
@@ -56,31 +52,27 @@ const SLIDES = [
   },
 ];
 
-type AuthScreenParamList = {
-  [AuthRoutes.Onboarding]: undefined;
-  [AuthRoutes.Login]: undefined;
-  [AuthRoutes.Signup]: undefined;
-  [AuthRoutes.OtpVerify]: undefined;
-};
-
-type OnboardingNavigationProp = NativeStackNavigationProp<
-  AuthScreenParamList,
-  typeof AuthRoutes.Onboarding
->;
-
 export function OnboardingScreen() {
   const colors = useColors();
-  const { completeOnboarding } = useAuth();
-  const navigation = useNavigation<OnboardingNavigationProp>();
+  const { completeOnboarding, loginAsGuest } = useAuth();
+  const { isTablet, isDesktop } = useBreakpoint();
+  const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
   const scrollX = useRef(new Animated.Value(0)).current;
+
+  const isWide = isTablet || isDesktop;
+  const slideWidth = isWide ? Math.min(width, 640) : width;
+  const iconSize = isWide ? 80 : 64;
+  const iconContainerSize = isWide ? 180 : 140;
+  const titleSize = isWide ? 32 : 28;
+  const subtitleSize = isWide ? 17 : 16;
 
   const isLast = activeIndex === SLIDES.length - 1;
 
   const finish = async () => {
     await completeOnboarding();
-    navigation.replace(AuthRoutes.Login);
+    await loginAsGuest();
   };
 
   const goNext = () => {
@@ -99,36 +91,54 @@ export function OnboardingScreen() {
           <Text style={[styles.skipText, { color: colors.textSecondary }]}>Skip</Text>
         </Pressable>
 
-        <Animated.FlatList
-          ref={flatListRef}
-          data={SLIDES}
-          keyExtractor={(item) => item.id}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={Animated.event(
-            [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-            { useNativeDriver: false },
-          )}
-          onMomentumScrollEnd={(e) => {
-            setActiveIndex(Math.round(e.nativeEvent.contentOffset.x / width));
-          }}
-          renderItem={({ item }) => (
-            <View style={[styles.slide, { width }]}>
-              <View style={[styles.iconContainer, { backgroundColor: item.color + '20' }]}>
-                <Feather name={item.icon as 'shopping-bag'} size={64} color={item.color} />
+        {/* Center slides on wide screens */}
+        <View style={isWide ? { flex: 1, alignItems: 'center' } : { flex: 1 }}>
+          <Animated.FlatList
+            ref={flatListRef}
+            data={SLIDES}
+            keyExtractor={(item) => item.id}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            style={isWide ? { width: slideWidth } : undefined}
+            onScroll={Animated.event(
+              [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+              { useNativeDriver: false },
+            )}
+            onMomentumScrollEnd={(e) => {
+              setActiveIndex(Math.round(e.nativeEvent.contentOffset.x / slideWidth));
+            }}
+            renderItem={({ item }) => (
+              <View style={[styles.slide, { width: slideWidth }]}>
+                <View
+                  style={[
+                    styles.iconContainer,
+                    {
+                      backgroundColor: item.color + '20',
+                      width: iconContainerSize,
+                      height: iconContainerSize,
+                      borderRadius: iconContainerSize / 2,
+                    },
+                  ]}
+                >
+                  <Feather name={item.icon as 'shopping-bag'} size={iconSize} color={item.color} />
+                </View>
+                <Text style={[styles.title, { color: colors.textPrimary, fontSize: titleSize }]}>
+                  {item.title}
+                </Text>
+                <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: subtitleSize }]}>
+                  {item.subtitle}
+                </Text>
               </View>
-              <Text style={[styles.title, { color: colors.textPrimary }]}>{item.title}</Text>
-              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{item.subtitle}</Text>
-            </View>
-          )}
-        />
+            )}
+          />
+        </View>
 
         <View style={styles.bottom}>
           <View style={styles.dots}>
             {SLIDES.map((_, i) => {
-              const inputRange = [(i - 1) * width, i * width, (i + 1) * width];
+              const inputRange = [(i - 1) * slideWidth, i * slideWidth, (i + 1) * slideWidth];
               const dotWidth = scrollX.interpolate({
                 inputRange,
                 outputRange: [8, 24, 8],

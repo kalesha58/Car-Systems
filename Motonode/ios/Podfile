@@ -57,6 +57,7 @@ target 'Motonode' do
     # RN prebuilds React-VFS.yaml with single-quoted paths. An apostrophe in the
     # project path (e.g. Baig's) makes that YAML invalid for clang -ivfsoverlay.
     fix_react_vfs_yaml_quoting
+    fix_cocoapods_frameworks_quoting
   end
 end
 
@@ -74,4 +75,20 @@ def fix_react_vfs_yaml_quoting
 
   File.write(vfs_path, fixed)
   Pod::UI.puts 'Fixed React-VFS.yaml quoting for paths that contain apostrophes'.green
+end
+
+def fix_cocoapods_frameworks_quoting
+  sandbox = File.join(__dir__, 'Pods')
+  Dir.glob(File.join(sandbox, 'Target Support Files/Pods-*/*-frameworks.sh')).each do |path|
+    next unless File.file?(path)
+    contents = File.read(path)
+    if contents.include?("eval \"$code_sign_cmd\"")
+      fixed = contents.gsub(
+        /local code_sign_cmd=.*?eval "\$code_sign_cmd"/m,
+        "if [ \"${COCOAPODS_PARALLEL_CODE_SIGN}\" == \"true\" ]; then\n      /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" ${OTHER_CODE_SIGN_FLAGS:-} --preserve-metadata=identifier,entitlements \"$1\" &\n    else\n      /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" ${OTHER_CODE_SIGN_FLAGS:-} --preserve-metadata=identifier,entitlements \"$1\"\n    fi"
+      )
+      File.write(path, fixed) if fixed != contents
+      Pod::UI.puts 'Fixed CocoaPods frameworks code signing for paths with apostrophes'.green
+    end
+  end
 end

@@ -95,7 +95,7 @@ export function OtpInput({
             : isFocused
               ? colors.primary
               : isFilled
-                ? colors.border
+                ? colors.textSecondary
                 : colors.border;
 
           return (
@@ -105,7 +105,8 @@ export function OtpInput({
                 styles.cellWrapper,
                 {
                   borderColor,
-                  backgroundColor: colors.card,
+                  backgroundColor: isFocused ? `${colors.primary}0D` : colors.card,
+                  borderWidth: isFocused ? 2 : 1.5,
                   opacity: disabled ? 0.5 : 1,
                 },
               ]}
@@ -118,7 +119,6 @@ export function OtpInput({
                   styles.box,
                   {
                     color: colors.textPrimary,
-                    backgroundColor: isFocused ? '#E6001214' : colors.muted,
                   },
                 ]}
                 value={digits[index] === ' ' ? '' : digits[index]}
@@ -142,6 +142,8 @@ export function OtpInput({
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
+    // Parent auth layouts center children; stretch so the flex cells get real width.
+    alignSelf: 'stretch',
   },
   hiddenInput: {
     position: 'absolute',
@@ -151,18 +153,20 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: 10,
   },
   cellWrapper: {
     flex: 1,
+    maxWidth: 54,
     borderRadius: 12,
     borderWidth: 1.5,
     overflow: Platform.OS === 'android' ? 'hidden' : 'visible',
   },
   box: {
-    height: 54,
+    height: 58,
     borderRadius: 12,
+    backgroundColor: 'transparent',
     fontSize: typography.fontSize.xl,
     fontWeight: typography.fontWeight.bold,
   },

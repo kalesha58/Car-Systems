@@ -5,9 +5,11 @@ import Feather from 'react-native-vector-icons/Feather';
 import { useCart } from '@context/CartContext';
 import { useWishlist } from '@context/WishlistContext';
 import { useToast } from '@context/ToastContext';
+import { useAuth } from '@context/AuthContext';
 import { useColors } from '@hooks/useColors';
 import { cardShadow } from '@utils/shadows';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import type { IProduct } from '@app-types/product';
 import { getProductId } from '@utils/displayMappers';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
@@ -32,6 +34,7 @@ export function ProductCard({
   onWishlistPress,
 }: ProductCardProps) {
   const colors = useColors();
+  const { user, logout } = useAuth();
   const { toggleWishlist, isWishlisted } = useWishlist();
   const { addItem } = useCart();
   const { showToast } = useToast();
@@ -45,6 +48,9 @@ export function ProductCard({
   const compactFluid = !isGrid && isWeb;
 
   const handleWishlist = () => {
+    if (!requireAccount(user, logout, 'save items to your wishlist')) {
+      return;
+    }
     lightHaptic();
     if (onWishlistPress) {
       onWishlistPress();
@@ -54,6 +60,9 @@ export function ProductCard({
   };
 
   const handleAddToCart = () => {
+    if (!requireAccount(user, logout, 'add items to your cart')) {
+      return;
+    }
     lightHaptic();
     addItem(product);
     showToast(`${product.name} added to cart!`, 'success');

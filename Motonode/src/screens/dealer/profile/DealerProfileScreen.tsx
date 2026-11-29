@@ -53,6 +53,7 @@ type DealerStackParamList = {
   [DealerStackRoutes.HelpSupport]: undefined;
   [DealerStackRoutes.Analytics]: undefined;
   [DealerStackRoutes.EditAccount]: undefined;
+  [DealerStackRoutes.DeleteAccount]: undefined;
 };
 
 type DealerProfileNavigationProp = CompositeNavigationProp<
@@ -139,8 +140,9 @@ export function DealerProfileScreen() {
     { icon: 'calendar', label: 'Test Drive Settings', sublabel: 'Manage vehicles, slots & availability', color: '#8B5CF6', bg: '#F3E8FF', route: null },
     { icon: 'file-text', label: 'GST Information', sublabel: 'View and manage GST details', color: '#7C3AED', bg: '#F5F3FF', route: DealerStackRoutes.GSTInfo },
     { icon: 'bell', label: 'Notification Settings', sublabel: 'Manage order & booking alerts', color: '#EF4444', bg: '#FEF2F2', route: DealerStackRoutes.NotificationSettings },
-    { icon: 'shield', label: 'Privacy & Security', sublabel: 'Password, 2FA & security settings', color: '#FF1A1A', bg: '#F2F2F2', route: DealerStackRoutes.PrivacySecurity },
+    { icon: 'shield', label: 'Privacy & Security', sublabel: 'Password, settings and delete account', color: '#FF1A1A', bg: '#F2F2F2', route: DealerStackRoutes.PrivacySecurity },
     { icon: 'help-circle', label: 'Help & Support', sublabel: 'FAQs, Meta AI & contact support', color: '#64748B', bg: '#F1F5F9', route: DealerStackRoutes.HelpSupport },
+    { icon: 'user-x', label: 'Delete Account', sublabel: 'Permanently remove this dealer account', color: '#E60012', bg: '#FEF2F2', route: DealerStackRoutes.DeleteAccount },
   ];
 
   const displayRevenue = totalRevenue > 0 ? `₹${(totalRevenue / 1000).toFixed(0)}K` : '₹0';
@@ -254,7 +256,7 @@ export function DealerProfileScreen() {
                 <Feather name={item.icon as any} size={16} color={item.color} />
               </View>
               <View style={styles.menuTextContent}>
-                <Text style={[styles.menuLabel, { color: colors.textPrimary }]}>{item.label}</Text>
+                <Text style={[styles.menuLabel, { color: item.route === DealerStackRoutes.DeleteAccount ? colors.destructive : colors.textPrimary }]}>{item.label}</Text>
                 <Text style={[styles.menuSublabel, { color: colors.textSecondary }]}>{item.sublabel}</Text>
               </View>
               <Feather name="chevron-right" size={16} color={colors.textTertiary} />

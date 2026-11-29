@@ -17,6 +17,7 @@ import { ChromeHeader } from '@components/common';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
 
 import { CustomerStackRoutes } from '@constants/routes';
+import { useAuth } from '@context/AuthContext';
 import { useCart } from '@context/CartContext';
 import { useToast } from '@context/ToastContext';
 import { useColors } from '@hooks/useColors';
@@ -31,6 +32,7 @@ import type { IService } from '@app-types/service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getProductId, getServiceId } from '@utils/displayMappers';
 import { successHaptic, lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 const { width } = Dimensions.get('window');
 
@@ -57,6 +59,7 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
   const { id } = route.params;
   const { items, total, addItem } = useCart();
   const { showToast } = useToast();
+  const { user, logout } = useAuth();
 
   const [dealer, setDealer] = useState<IDealer | null>(null);
   const [products, setProducts] = useState<IProduct[]>([]);
@@ -326,6 +329,9 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
                     <Pressable
                       style={styles.addBtn}
                       onPress={() => {
+                        if (!requireAccount(user, logout, 'add items to your cart')) {
+                          return;
+                        }
                         lightHaptic();
                         addItem(product);
                         showToast(`${product.name} added to cart!`, 'success');

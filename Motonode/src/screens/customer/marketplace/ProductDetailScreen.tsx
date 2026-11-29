@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
 import { CustomerStackRoutes } from '@constants/routes';
-import { useCart, useWishlist, useToast } from '@context/index';
+import { useAuth, useCart, useWishlist, useToast } from '@context/index';
 import { useColors } from '@hooks/useColors';
 import { getProductById, getProducts } from '@services/product.service';
 import type { IProduct } from '@app-types/product';
@@ -23,6 +23,7 @@ import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getProductId, getProductImageUri } from '@utils/displayMappers';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import { ChromeHeader } from '@components/common';
 import { ProductDetailSkeleton } from '@components/loaders';
 import { ProductReviewsSection, StarRating } from '@components/reviews';
@@ -63,6 +64,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   const { addItem, items, updateQuantity } = useCart();
   const { toggleWishlist, isWishlisted } = useWishlist();
   const { showToast } = useToast();
+  const { user, logout } = useAuth();
   
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
 
@@ -189,6 +191,9 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   };
 
   const handleAddToCart = () => {
+    if (!requireAccount(user, logout, 'add items to your cart')) {
+      return;
+    }
     successHaptic();
     addItem(product);
     if (localQty > 1) {
@@ -228,6 +233,9 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
           <Pressable
             style={styles.iconBtn}
             onPress={() => {
+              if (!requireAccount(user, logout, 'save items to your wishlist')) {
+                return;
+              }
               lightHaptic();
               toggleWishlist(productId);
             }}

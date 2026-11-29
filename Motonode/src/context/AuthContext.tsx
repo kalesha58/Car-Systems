@@ -8,7 +8,12 @@ import React, {
   type ReactNode,
 } from 'react';
 
-import { login as loginApi, logout as logoutApi, signup as signupApi } from '@services/auth.service';
+import {
+  login as loginApi,
+  logout as logoutApi,
+  signup as signupApi,
+  verifyEmailOtp as verifyEmailOtpApi,
+} from '@services/auth.service';
 import {
   clearFirebaseAuthBridgeState,
   syncFirebaseAuthWithBackend,
@@ -34,6 +39,8 @@ interface AuthContextValue {
     password: string,
     role?: UserRole,
   ) => Promise<void>;
+  /** Verifies the signup email OTP and signs the user in. */
+  verifyEmail: (email: string, otp: string) => Promise<LoginResult>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
@@ -115,8 +122,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
   }, [user]);
 
-  const login = useCallback(async (email: string, password: string): Promise<LoginResult | null> => {
-    const result = await loginApi(email, password);
+  const applyLoginResult = useCallback(async (result: LoginResult): Promise<LoginResult> => {
     const authUser = mapServerUserToAuthUser(result.user);
 
     setUser(authUser);
@@ -125,6 +131,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     return result;
   }, []);
+
+  const login = useCallback(
+    async (email: string, password: string): Promise<LoginResult | null> =>
+      applyLoginResult(await loginApi(email, password)),
+    [applyLoginResult],
+  );
+
+  const verifyEmail = useCallback(
+    async (email: string, otp: string): Promise<LoginResult> =>
+      applyLoginResult(await verifyEmailOtpApi(email, otp)),
+    [applyLoginResult],
+  );
 
   const register = useCallback(
     async (
@@ -196,6 +214,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isOnboarded,
       login,
       register,
+      verifyEmail,
       loginAsGuest,
       logout,
       completeOnboarding,
@@ -208,6 +227,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isOnboarded,
       login,
       register,
+      verifyEmail,
       loginAsGuest,
       logout,
       completeOnboarding,

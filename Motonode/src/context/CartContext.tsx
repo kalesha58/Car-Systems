@@ -9,9 +9,11 @@ import React, {
 } from 'react';
 
 import type { IProduct } from '@app-types/product';
+import { useAuth } from '@context/AuthContext';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { getProductId } from '@utils/displayMappers';
 import { getJSON, setJSON, StorageKeys } from '@storage/index';
+import { requireAccount } from '@utils/requireAccount';
 
 interface CartItem {
   product: IProduct;
@@ -33,6 +35,7 @@ const CartContext = createContext<CartContextValue | undefined>(undefined);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
 
   useEffect(() => {
@@ -50,6 +53,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addItem = useCallback(
     (product: IProduct) => {
+      if (!requireAccount(user, logout, 'add items to your cart')) {
+        return;
+      }
       void runWithMobileCheck(() => {
         const productId = getProductId(product);
         setItems(prev => {
@@ -64,7 +70,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         });
       });
     },
-    [runWithMobileCheck],
+    [logout, runWithMobileCheck, user],
   );
 
   const removeItem = useCallback((productId: string) => {

@@ -1,7 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -33,6 +31,7 @@ import type { Post } from '../../../types/post';
 import type { StoryFeedEntry } from '../../../types/story';
 import { extractAuthErrorMessage } from '@utils/authErrors';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 type CommunityNavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<CustomerTabParamList, typeof CustomerTabRoutes.Community>,
@@ -42,7 +41,7 @@ type CommunityNavigationProp = CompositeNavigationProp<
 export function CommunityScreen() {
   const colors = useColors();
   const navigation = useNavigation<CommunityNavigationProp>();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const tabBarPadding = useTabBarBottomPadding();
 
@@ -112,10 +111,13 @@ export function CommunityScreen() {
     setPosts((current) => current.filter((post) => post.userId !== userId));
   };
 
+  const handlePostHidden = (postId: string) => {
+    setPosts((current) => current.filter((post) => post.id !== postId));
+  };
+
   const handleCreate = () => {
     lightHaptic();
-    if (user?.isGuest) {
-      Alert.alert('Sign in required', 'Please sign in to create a community post.');
+    if (!requireAccount(user, logout, 'create a community post')) {
       return;
     }
     void runWithMobileCheck(() => {
@@ -138,8 +140,15 @@ export function CommunityScreen() {
         <View style={styles.headerRow}>
           <Text style={[styles.headerTitle, { color: colors.headerForeground }]}>Community</Text>
           <View style={styles.headerActions}>
-            <Pressable style={styles.iconBtn} onPress={() => lightHaptic()}>
-              <Feather name="heart" size={22} color={colors.headerForeground} />
+            <Pressable
+              style={styles.iconBtn}
+              onPress={() => {
+                lightHaptic();
+                navigation.navigate(CustomerStackRoutes.CommunityGuidelines);
+              }}
+              hitSlop={6}
+            >
+              <Feather name="info" size={22} color={colors.headerForeground} />
             </Pressable>
             <Pressable style={styles.iconBtn} onPress={() => lightHaptic()}>
               <Feather name="send" size={20} color={colors.headerForeground} />
@@ -148,6 +157,9 @@ export function CommunityScreen() {
               style={styles.iconBtn}
               onPress={() => {
                 lightHaptic();
+                if (!requireAccount(user, logout, 'chat')) {
+                  return;
+                }
                 navigation.navigate(CustomerStackRoutes.ChatList);
               }}
               hitSlop={6}
@@ -183,6 +195,7 @@ export function CommunityScreen() {
               post={item}
               onPostUpdated={handlePostUpdated}
               onUserBlocked={handleUserBlocked}
+              onPostHidden={handlePostHidden}
             />
           )}
           ListEmptyComponent={

@@ -19,6 +19,7 @@ import { useChat } from '@context/ChatContext';
 import { ChromeHeader } from '@components/common';
 import { CustomerStackRoutes } from '@constants/routes';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import { searchUsers, searchDealers } from '@services/chat.service';
 import { verifyDealerForChat } from '@services/chatGate.service';
 import { ensureFirebaseReady } from '@services/firebaseAuthBridge';
@@ -29,7 +30,7 @@ import { UserSearchListSkeleton } from '@components/loaders';
 export function CreateChatScreen() {
   const colors = useColors();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const { createConversation, setActiveConversationId } = useChat();
 
@@ -62,8 +63,7 @@ export function CreateChatScreen() {
 
   const handleSelectParticipant = async (participantId: string, role: string) => {
     lightHaptic();
-    if (!user || user.isGuest) {
-      Alert.alert('Sign in required', 'Please sign in to start a chat.');
+    if (!requireAccount(user, logout, 'start a chat')) {
       return;
     }
 

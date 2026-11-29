@@ -42,6 +42,7 @@ import {
 import { MarketplaceTabs } from '@components/marketplace/MarketplaceTabs';
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
 import { useServiceBooking } from '@context/ServiceBookingContext';
+import { useAuth } from '@context/AuthContext';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { useDealerVehiclesCatalog, useProducts, useServicesCatalog } from '@hooks/useCatalogData';
 import { useBreakpoint } from '@hooks/useBreakpoint';
@@ -54,6 +55,7 @@ import { spacing } from '@theme/spacing';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getProductId, getServiceId, getVehicleId } from '@utils/displayMappers';
 import { filterProducts, filterServices, filterVehicles } from '@utils/marketplaceFilters';
+import { isGuestUser, requireAccount } from '@utils/requireAccount';
 
 function formatServiceCategory(category?: string): string {
   const raw = category?.trim();
@@ -90,6 +92,7 @@ export function MarketplaceScreen() {
   const navigation = useNavigation<MarketplaceScreenNavigationProp>();
   const route = useRoute<RouteProp<CustomerTabParamList, typeof CustomerTabRoutes.Marketplace>>();
   const { startBooking } = useServiceBooking();
+  const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const { products, loading: productsLoading } = useProducts(50);
   const { vehicles, loading: vehiclesLoading } = useDealerVehiclesCatalog(50);
@@ -154,7 +157,7 @@ export function MarketplaceScreen() {
   }, [filteredServices]);
 
   useEffect(() => {
-    if (activeTab !== 3) return;
+    if (activeTab !== 3 || isGuestUser(user)) return;
 
     let cancelled = false;
     const loadTestDrives = async () => {
@@ -178,7 +181,7 @@ export function MarketplaceScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activeTab]);
+  }, [activeTab, user]);
 
   const openFilterSheet = () => {
     if (filterTab) setShowFilterSheet(true);
@@ -366,6 +369,9 @@ export function MarketplaceScreen() {
                       navigation.navigate(CustomerStackRoutes.ServiceDetail, { id: getServiceId(service) })
                     }
                     onBookPress={() => {
+                      if (!requireAccount(user, logout, 'book a service')) {
+                        return;
+                      }
                       void runWithMobileCheck(() => {
                         startBooking(getServiceId(service));
                         navigation.navigate(CustomerStackRoutes.ServiceBookingDateTime, {

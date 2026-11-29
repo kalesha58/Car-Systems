@@ -34,6 +34,7 @@ import { StorageKeys } from '@storage/keys';
 import type { CreatePostRequest } from '../../../types/post';
 import { extractAuthErrorMessage } from '@utils/authErrors';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import {
   hasPhotoPermission,
   requestPhotoPermission,
@@ -78,7 +79,7 @@ const CATEGORIES: { id: string; label: string; icon: string }[] = [
 
 export function CreateCommunityPostScreen({ navigation }: Props) {
   const colors = useColors();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
 
   const [text, setText] = useState('');
@@ -227,8 +228,7 @@ export function CreateCommunityPostScreen({ navigation }: Props) {
   const handleSubmit = async () => {
     if (!canSubmit) return;
 
-    if (user?.isGuest) {
-      Alert.alert('Sign in required', 'Please sign in to create a community post.');
+    if (!requireAccount(user, logout, 'create a community post')) {
       return;
     }
 

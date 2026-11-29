@@ -19,12 +19,13 @@ import { ChromeHeader } from '@components/common';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
 
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
-import { useCart } from '@context/index';
+import { useAuth, useCart } from '@context/index';
 import { useColors } from '@hooks/useColors';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
 import { PriceDetailsSheet } from '@components/marketplace/PriceDetailsSheet';
 import { computeCartPricing, type AppliedCoupon } from '@utils/cartPricing';
 import { mediumHaptic, selectionHaptic, successHaptic, lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 type CartNavigationProp = NativeStackNavigationProp<
   CustomerStackParamList,
@@ -50,6 +51,7 @@ export function CartScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<CartNavigationProp>();
   const { items, total, updateQuantity, removeItem, clearCart } = useCart();
+  const { user, logout } = useAuth();
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [priceDetailsVisible, setPriceDetailsVisible] = useState(false);
   
@@ -103,6 +105,9 @@ export function CartScreen() {
   };
 
   const handleCheckout = () => {
+    if (!requireAccount(user, logout, 'checkout')) {
+      return;
+    }
     lightHaptic();
     navigation.navigate(CustomerStackRoutes.Checkout, {
       coupon: couponForPricing,

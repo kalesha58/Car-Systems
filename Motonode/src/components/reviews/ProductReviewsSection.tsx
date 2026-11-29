@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import Feather from 'react-native-vector-icons/Feather';
 
 import { useColors } from '@hooks/useColors';
-import { useToast } from '@context/index';
+import { useAuth, useToast } from '@context/index';
 import {
   deleteProductReview,
   getMyProductReview,
@@ -14,6 +14,7 @@ import type { IReview, IReviewSummary } from '@app-types/review';
 import { EMPTY_REVIEW_SUMMARY } from '@app-types/review';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 import { RatingSummary } from './RatingSummary';
 import { ReviewCard } from './ReviewCard';
@@ -35,6 +36,7 @@ export function ProductReviewsSection({
 }: ProductReviewsSectionProps) {
   const colors = useColors();
   const { showToast } = useToast();
+  const { user, logout } = useAuth();
 
   const [reviews, setReviews] = useState<IReview[]>([]);
   const [summary, setSummary] = useState<IReviewSummary>(EMPTY_REVIEW_SUMMARY);
@@ -43,6 +45,7 @@ export function ProductReviewsSection({
   const [expanded, setExpanded] = useState(false);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [hiddenReviewIds, setHiddenReviewIds] = useState<string[]>([]);
 
   // Held in a ref so an inline callback from the parent cannot retrigger `load`.
   const onSummaryChangeRef = useRef(onSummaryChange);
@@ -53,7 +56,9 @@ export function ProductReviewsSection({
       setLoading(true);
       const [listResult, mine] = await Promise.all([
         getProductReviews(productId, { limit: 50 }),
-        getMyProductReview(productId).catch(() => null),
+        user && !user.isGuest
+          ? getMyProductReview(productId).catch(() => null)
+          : Promise.resolve(null),
       ]);
 
       setReviews(listResult.reviews);
@@ -66,7 +71,7 @@ export function ProductReviewsSection({
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, user]);
 
   useEffect(() => {
     void load();
@@ -110,7 +115,8 @@ export function ProductReviewsSection({
     ]);
   };
 
-  const otherReviews = myReview ? reviews.filter((item) => item.id !== myReview.id) : reviews;
+  const otherReviews = (myReview ? reviews.filter((item) => item.id !== myReview.id) : reviews)
+    .filter((item) => !hiddenReviewIds.includes(item.id));
   const visibleReviews = expanded ? otherReviews : otherReviews.slice(0, PREVIEW_COUNT);
   const hiddenCount = otherReviews.length - visibleReviews.length;
 
@@ -123,6 +129,9 @@ export function ProductReviewsSection({
         <Pressable
           style={styles.writeBtn}
           onPress={() => {
+            if (!requireAccount(user, logout, 'write a review')) {
+              return;
+            }
             lightHaptic();
             setSheetVisible(true);
           }}
@@ -161,7 +170,15 @@ export function ProductReviewsSection({
             ) : null}
 
             {visibleReviews.map((review) => (
-              <ReviewCard key={review.id} review={review} />
+              <ReviewCard
+                key={review.id}
+                review={review}
+                onHidden={(reviewId) =>
+                  setHiddenReviewIds((current) =>
+                    current.includes(reviewId) ? current : [...current, reviewId],
+                  )
+                }
+              />
             ))}
           </View>
 

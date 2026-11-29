@@ -127,7 +127,7 @@ export function AuthPrimaryButton({
           colors={[...colors.gradients.primary]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
         {loading ? (
@@ -136,6 +136,40 @@ export function AuthPrimaryButton({
           <Text style={styles.primaryBtnText}>{label}</Text>
         )}
       </View>
+    </Pressable>
+  );
+}
+
+export function AuthGuestButton({
+  loading,
+  disabled,
+  onPress,
+}: {
+  loading: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const isDisabled = loading || disabled;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={isDisabled}
+      style={[
+        authScreenStyles.guestBtn,
+        { borderColor: colors.border, opacity: isDisabled ? 0.7 : 1 },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel="Continue as Guest"
+    >
+      {loading ? (
+        <ActivityIndicator color={colors.textPrimary} />
+      ) : (
+        <Text style={[authScreenStyles.guestBtnText, { color: colors.textPrimary }]}>
+          Continue as Guest
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -211,6 +245,21 @@ export const authScreenStyles = StyleSheet.create({
   },
   footerAccent: {
     fontFamily: 'Inter_700Bold',
+  },
+  guestBtn: {
+    width: '100%',
+    marginTop: -4,
+    marginBottom: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+  guestBtnText: {
+    fontSize: 16,
+    fontFamily: 'Inter_600SemiBold',
   },
 });
 

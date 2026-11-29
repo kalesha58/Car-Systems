@@ -43,8 +43,12 @@ const FAQS: Array<{ q: string; a: string }> = [
     a: 'Go to Garage → Bookings, open the booking and use the reschedule option, or contact the dealer directly from the booking screen.',
   },
   {
+    q: 'How do I report a post, review or message?',
+    a: 'On a community post tap ⋯ → Report Post or Report User. Long-press a chat message to Report Message. On a product review tap ⋯. Motonode reviews reports and can remove the content.',
+  },
+  {
     q: 'Someone is messaging me and I want it to stop.',
-    a: 'Open the chat and block the account. You can review and undo this any time from Settings → Blocked Accounts.',
+    a: 'Open the chat and use the header menu to Report User or Block User. Long-press a message to Report Message. On a community post, tap ⋯ → Report Post or Block User. Review blocked accounts any time from Settings → Blocked Accounts.',
   },
   {
     q: 'How do I change my password or phone number?',

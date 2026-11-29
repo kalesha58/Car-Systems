@@ -25,6 +25,7 @@ export const linking: LinkingOptions<RootStackParamList> = {
           [AuthRoutes.Login]: 'login',
           [AuthRoutes.Signup]: 'signup',
           [AuthRoutes.OtpVerify]: 'otp-verify',
+          [AuthRoutes.ForgotPassword]: 'forgot-password',
         },
       },
       [RootRoutes.Customer]: {

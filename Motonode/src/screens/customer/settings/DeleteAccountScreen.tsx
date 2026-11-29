@@ -55,7 +55,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
 
-  const [action, setAction] = useState<AccountAction>('deactivate');
+  const [action, setAction] = useState<AccountAction>('delete');
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [otherReason, setOtherReason] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -121,7 +121,7 @@ export function DeleteAccountScreen({ navigation }: Props) {
         <Pressable onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Feather name="arrow-left" size={24} color="#fff" />
         </Pressable>
-        <Text style={styles.headerTitle}>Deactivate or Delete</Text>
+        <Text style={styles.headerTitle}>Delete Account</Text>
         <View style={styles.headerSpacer} />
       </View>
 

@@ -31,6 +31,7 @@ import type { UserVehicle } from '../../../types/userVehicle';
 import { getServiceId } from '@utils/displayMappers';
 import { extractAuthErrorMessage } from '@utils/authErrors';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 
 type Props = NativeStackScreenProps<
   CustomerStackParamList,
@@ -42,7 +43,7 @@ const DEFAULT_IMAGE =
 
 export function GarageVehicleDetailScreen({ route, navigation }: Props) {
   const colors = useColors();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { vehicleId, focusSection } = route.params;
   const screenWidth = Dimensions.get('window').width;
   const scrollRef = useRef<ScrollView>(null);
@@ -125,6 +126,9 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
 
   const handleBookService = () => {
     lightHaptic();
+    if (!requireAccount(user, logout, 'book a service')) {
+      return;
+    }
     const serviceId = getServiceId(services[0]) || '';
     if (!serviceId) {
       Alert.alert('No Services', 'No recommended services are available for this vehicle.');

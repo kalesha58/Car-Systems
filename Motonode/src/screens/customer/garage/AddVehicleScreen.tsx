@@ -39,6 +39,7 @@ import type { DropdownOption } from '../../../types/dropdown';
 import type { CreateVehicleRequest } from '../../../types/userVehicle';
 import { extractAuthErrorMessage } from '@utils/authErrors';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import {
   hasPhotoPermission,
   requestPhotoPermission,
@@ -98,7 +99,7 @@ const RELATION_OPTIONS: DropdownOption[] = [
 
 export function AddVehicleScreen({ navigation }: Props) {
   const colors = useColors();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
@@ -278,8 +279,7 @@ export function AddVehicleScreen({ navigation }: Props) {
       return;
     }
 
-    if (user?.isGuest) {
-      Alert.alert('Sign in required', 'Please sign in to verify your vehicle.');
+    if (!requireAccount(user, logout, 'verify your vehicle')) {
       return;
     }
 
@@ -482,8 +482,7 @@ export function AddVehicleScreen({ navigation }: Props) {
   };
 
   const handleSubmit = async () => {
-    if (user?.isGuest) {
-      Alert.alert('Sign in required', 'Please sign in to add a vehicle.');
+    if (!requireAccount(user, logout, 'add a vehicle')) {
       return;
     }
 

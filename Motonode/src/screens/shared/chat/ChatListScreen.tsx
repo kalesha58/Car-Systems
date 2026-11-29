@@ -21,6 +21,7 @@ import { ensureFirebaseReady } from '@services/firebaseAuthBridge';
 import { useAuth } from '@context/AuthContext';
 import { ConversationListSkeleton } from '@components/loaders';
 import { lightHaptic } from '@utils/haptics';
+import { requireAccount } from '@utils/requireAccount';
 import auth from '@react-native-firebase/auth';
 
 type FilterType = 'all' | 'private' | 'dealer' | 'group';
@@ -29,9 +30,12 @@ export function ChatListScreen() {
   const colors = useColors();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
   const { conversations, loadingConversations, setActiveConversationId } = useChat();
+  const { user, logout } = useAuth();
   
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterType>('all');
+
+  const requireChatAccount = () => requireAccount(user, logout, 'chat');
 
   // Filter conversations based on query and filter tab
   const filteredConversations = useMemo(() => {
@@ -57,6 +61,7 @@ export function ChatListScreen() {
   }, [conversations, activeFilter, searchQuery]);
 
   const handleConversationPress = (convId: string, convType: string) => {
+    if (!requireChatAccount()) return;
     lightHaptic();
     setActiveConversationId(convId);
     if (convType === 'ai') {
@@ -104,7 +109,13 @@ export function ChatListScreen() {
           </Pressable>
           <Text style={[styles.headerTitle, { color: colors.headerForeground }]}>Chats</Text>
           <View style={styles.headerRightActions}>
-            <Pressable style={styles.iconBtn} onPress={() => navigation.navigate(CustomerStackRoutes.CreateChat)}>
+            <Pressable
+              style={styles.iconBtn}
+              onPress={() => {
+                if (!requireChatAccount()) return;
+                navigation.navigate(CustomerStackRoutes.CreateChat);
+              }}
+            >
               <Feather name="edit" size={20} color={colors.headerForeground} />
             </Pressable>
             <Pressable style={styles.iconBtn}>
@@ -178,6 +189,7 @@ export function ChatListScreen() {
                 style={[styles.startChatRow, { borderBottomColor: colors.border }]}
                 onPress={() => {
                   lightHaptic();
+                  if (!requireChatAccount()) return;
                   navigation.navigate(CustomerStackRoutes.CreateChat);
                 }}
               >
@@ -194,6 +206,7 @@ export function ChatListScreen() {
                 style={[styles.startChatRow, { borderBottomColor: colors.border }]}
                 onPress={() => {
                   lightHaptic();
+                  if (!requireChatAccount()) return;
                   navigation.navigate(CustomerStackRoutes.CreateGroup);
                 }}
               >
@@ -210,6 +223,7 @@ export function ChatListScreen() {
                 style={styles.startChatRow}
                 onPress={() => {
                   lightHaptic();
+                  if (!requireChatAccount()) return;
                   navigation.navigate(CustomerStackRoutes.CreateChat);
                 }}
               >
