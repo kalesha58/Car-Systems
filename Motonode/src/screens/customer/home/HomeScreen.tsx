@@ -21,6 +21,7 @@ import { VehicleCard } from '@components/cards/VehicleCard';
 import { ServiceCard } from '@components/cards/ServiceCard';
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
 import { useAuth } from '@context/AuthContext';
+import { useWishlist } from '@context/WishlistContext';
 import { useDealerVehiclesCatalog, useProducts, useServicesCatalog } from '@hooks/useCatalogData';
 import { useBreakpoint } from '@hooks/useBreakpoint';
 import { useColors } from '@hooks/useColors';
@@ -42,6 +43,7 @@ type CustomerStackParamList = {
   [CustomerStackRoutes.ServiceDetail]: { id: string };
   [CustomerStackRoutes.AiAssistant]: undefined;
   [CustomerStackRoutes.SavedAddresses]: { selectMode?: boolean } | undefined;
+  [CustomerStackRoutes.Wishlist]: undefined;
 };
 
 type HomeScreenNavigationProp = CompositeNavigationProp<
@@ -54,6 +56,7 @@ export function HomeScreen() {
   const navigation = useNavigation<HomeScreenNavigationProp>();
   const { featuredColumns, serviceColumns, contentPadding, isDesktop } = useBreakpoint();
   const { user, logout } = useAuth();
+  const { wishlist } = useWishlist();
 
   const tabBarPadding = useTabBarBottomPadding();
   const { displayLabel: deliveryLabel } = useDeliveryAddress();
@@ -120,6 +123,19 @@ export function HomeScreen() {
             <View style={styles.headerActions}>
               <Pressable
                 style={styles.iconBtnSwiggy}
+                onPress={() => navigation.navigate(CustomerStackRoutes.Wishlist)}
+              >
+                <Feather name="heart" size={21} color="#ffffff" />
+                {wishlist.length > 0 && (
+                  <View style={[styles.countBadge, { backgroundColor: colors.primary }]}>
+                    <Text style={styles.countBadgeText}>
+                      {wishlist.length > 99 ? '99+' : wishlist.length}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+              <Pressable
+                style={styles.iconBtnSwiggy}
                 onPress={() => navigation.navigate(CustomerStackRoutes.Notifications)}
               >
                 <Feather name="bell" size={22} color="#ffffff" />
@@ -174,7 +190,7 @@ export function HomeScreen() {
 
         <SectionHeader
           title="Categories"
-          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace)}
+          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace, { initialTab: 0 })}
         />
         
         <View style={[styles.categoriesContainer, isDesktop && styles.categoriesWeb]}>
@@ -216,7 +232,7 @@ export function HomeScreen() {
 
         <SectionHeader
           title="Featured Products"
-          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace)}
+          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace, { initialTab: 0 })}
         />
         {productsLoading ? (
           <HorizontalProductsSkeleton />
@@ -252,7 +268,7 @@ export function HomeScreen() {
 
         <SectionHeader
           title="Browse Vehicles"
-          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace)}
+          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace, { initialTab: 1 })}
         />
         {vehiclesLoading ? (
           <HorizontalVehiclesSkeleton />
@@ -286,7 +302,7 @@ export function HomeScreen() {
 
         <SectionHeader
           title="New Services"
-          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace)}
+          onViewAll={() => navigation.navigate(CustomerTabRoutes.Marketplace, { initialTab: 2 })}
         />
         {servicesLoading ? (
           <HorizontalServicesSkeleton />
@@ -416,6 +432,22 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: '#ffffff',
+  },
+  countBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  countBadgeText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontFamily: 'Inter_700Bold',
   },
   searchBarSwiggy: {
     flexDirection: 'row',

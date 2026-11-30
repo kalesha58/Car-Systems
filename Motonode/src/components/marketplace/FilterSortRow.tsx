@@ -1,83 +1,85 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
-import type { MarketplaceFilterTab } from '@components/marketplace/MarketplaceFilterSheet';
 import { useColors } from '@hooks/useColors';
 
-const SORT_OPTIONS: Record<MarketplaceFilterTab, readonly { label: string; showChevron: boolean }[]> = {
-  products: [
-    { label: 'Price: Low to High', showChevron: true },
-    { label: 'Most Popular', showChevron: true },
-    { label: 'Newest', showChevron: false },
-  ],
-  vehicles: [
-    { label: 'Price: Low to High', showChevron: true },
-    { label: 'Price: High to Low', showChevron: true },
-    { label: 'Newest', showChevron: false },
-  ],
-  services: [
-    { label: 'Nearest First', showChevron: true },
-    { label: 'Top Rated', showChevron: true },
-    { label: 'Price: Low to High', showChevron: false },
-  ],
-};
-
 interface FilterSortRowProps {
-  tab: MarketplaceFilterTab;
   filterActive: boolean;
   activeFilterCount?: number;
+  activeSortLabel?: string | null;
   onFilterPress: () => void;
 }
 
 export function FilterSortRow({
-  tab,
   filterActive,
   activeFilterCount = 0,
+  activeSortLabel,
   onFilterPress,
 }: FilterSortRowProps) {
   const colors = useColors();
-  const sortOptions = SORT_OPTIONS[tab];
 
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
-    >
+    <View style={[styles.row, activeSortLabel ? styles.rowBetween : styles.rowEnd]}>
+      {activeSortLabel ? (
+        <Text
+          style={[styles.sortSummary, { color: colors.textSecondary }]}
+          numberOfLines={1}
+        >
+          Sorted: {activeSortLabel}
+        </Text>
+      ) : null}
       <Pressable
-        style={[styles.pill, { backgroundColor: colors.card, borderColor: colors.border }]}
+        style={[
+          styles.pill,
+          {
+            backgroundColor: filterActive ? colors.primarySubtle : colors.card,
+            borderColor: colors.primary,
+          },
+        ]}
         onPress={onFilterPress}
       >
-        <Feather name="sliders" size={16} color={colors.textSecondary} />
-        <Text style={[styles.pillText, { color: colors.textSecondary }]}>Filter</Text>
+        <Feather
+          name="sliders"
+          size={15}
+          color={colors.primary}
+        />
+        <Text
+          style={[
+            styles.pillText,
+            { color: colors.primary },
+          ]}
+        >
+          Filter & Sort
+        </Text>
         {filterActive && (
           <View style={[styles.countBadge, { backgroundColor: colors.primary }]}>
             <Text style={styles.countText}>{activeFilterCount}</Text>
           </View>
         )}
       </Pressable>
-      {sortOptions.map((sort) => (
-        <Pressable
-          key={sort.label}
-          style={[styles.pill, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          <Text style={[styles.pillText, { color: colors.textSecondary }]}>{sort.label}</Text>
-          {sort.showChevron && (
-            <Feather name="chevron-down" size={14} color={colors.textSecondary} />
-          )}
-        </Pressable>
-      ))}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: 8,
+    alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 10,
+  },
+  rowEnd: {
+    justifyContent: 'flex-end',
+  },
+  rowBetween: {
+    justifyContent: 'space-between',
+  },
+  sortSummary: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
   },
   pill: {
     flexDirection: 'row',
@@ -88,7 +90,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
   },
-  pillText: { fontSize: 13, fontFamily: 'Inter_500Medium' },
+  pillText: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
   countBadge: {
     minWidth: 18,
     height: 18,

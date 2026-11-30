@@ -20,6 +20,7 @@ import { DealerStackRoutes, DealerTabRoutes } from '@constants/routes';
 import { ChromeHeader } from '@components/common';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
 import { RegistrationStatusBanner } from '@components/dealer/RegistrationStatusBanner';
+import { BottomSheet } from '@components/bottomSheet';
 import {
   ProductsGridSkeleton,
   ServicesListSkeleton,
@@ -107,16 +108,35 @@ export function InventoryScreen() {
     capabilities.hasProducts ? 'products' : capabilities.hasServices ? 'services' : 'products',
   );
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'name_asc'>('newest');
+  const [showFilterSheet, setShowFilterSheet] = useState(false);
+  const [draftSort, setDraftSort] = useState<'newest' | 'price_asc' | 'price_desc' | 'name_asc'>('newest');
+  const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
+  const [draftStockFilter, setDraftStockFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
+  const [availFilter, setAvailFilter] = useState<'all' | 'available' | 'reserved' | 'sold'>('all');
+  const [draftAvailFilter, setDraftAvailFilter] = useState<'all' | 'available' | 'reserved' | 'sold'>('all');
+  const hasActiveFilters = sortBy !== 'newest' || stockFilter !== 'all' || availFilter !== 'all';
 
-  const handleSortPress = () => {
+  const openFilterSheet = () => {
     lightHaptic();
-    Alert.alert('Sort By', 'Select a sorting option', [
-      { text: 'Newest First', onPress: () => setSortBy('newest') },
-      { text: 'Price: Low to High', onPress: () => setSortBy('price_asc') },
-      { text: 'Price: High to Low', onPress: () => setSortBy('price_desc') },
-      { text: 'Name: A to Z', onPress: () => setSortBy('name_asc') },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    setDraftSort(sortBy);
+    setDraftStockFilter(stockFilter);
+    setDraftAvailFilter(availFilter);
+    setShowFilterSheet(true);
+  };
+
+  const applyFilters = () => {
+    lightHaptic();
+    setSortBy(draftSort);
+    setStockFilter(draftStockFilter);
+    setAvailFilter(draftAvailFilter);
+    setShowFilterSheet(false);
+  };
+
+  const resetFilters = () => {
+    lightHaptic();
+    setDraftSort('newest');
+    setDraftStockFilter('all');
+    setDraftAvailFilter('all');
   };
 
   useEffect(() => {
@@ -174,7 +194,6 @@ export function InventoryScreen() {
   
   // The dealer tab bar floats over the bottom of the screen, so the banner and FAB sit above it.
   const tabBarOffset = useTabBarBottomPadding(0);
-  const [ctaHeight, setCtaHeight] = useState(96);
 
   const tabs = [
     capabilities.hasProducts && { key: 'products', label: 'Products', count: products.length },
@@ -183,15 +202,23 @@ export function InventoryScreen() {
   ].filter(Boolean) as { key: string; label: string; count: number }[];
 
   const filteredProducts = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.brand.toLowerCase().includes(search.toLowerCase()) ||
-      (p.category || '').toLowerCase().includes(search.toLowerCase()),
+    (p) => {
+      const matchesSearch =
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.brand.toLowerCase().includes(search.toLowerCase()) ||
+        (p.category || '').toLowerCase().includes(search.toLowerCase());
+      const matchesStock = stockFilter === 'all' || getProductStockStatus(p.stock) === stockFilter;
+      return matchesSearch && matchesStock;
+    }
   );
   const filteredVehicles = vehicles.filter(
-    (v) =>
-      getVehicleDisplayName(v).toLowerCase().includes(search.toLowerCase()) ||
-      v.brand.toLowerCase().includes(search.toLowerCase()),
+    (v) => {
+      const matchesSearch =
+        getVehicleDisplayName(v).toLowerCase().includes(search.toLowerCase()) ||
+        v.brand.toLowerCase().includes(search.toLowerCase());
+      const matchesAvail = availFilter === 'all' || v.availability === availFilter;
+      return matchesSearch && matchesAvail;
+    }
   );
   const filteredServices = services.filter(
     (s) =>
@@ -606,9 +633,6 @@ export function InventoryScreen() {
             value={search}
             onChangeText={setSearch}
           />
-          <Pressable style={styles.filterSlidersBtn}>
-            <Feather name="sliders" size={16} color={colors.textSecondary} />
-          </Pressable>
         </View>
 
         {tabs.length > 1 && (
@@ -656,14 +680,17 @@ export function InventoryScreen() {
           All {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
         </Text>
         <View style={styles.listHeaderActions}>
-          <Pressable style={{ flexDirection: 'row', alignItems: 'center' }} onPress={handleSortPress}>
-            <Text style={[styles.sortText, { color: colors.textSecondary }]}>
-              Sort: {sortBy === 'newest' ? 'Newest' : sortBy === 'price_asc' ? 'Price ↑' : sortBy === 'price_desc' ? 'Price ↓' : 'Name'}
+          <Pressable
+            style={[
+              styles.filterBtn,
+              { backgroundColor: hasActiveFilters ? '#FEE2E2' : colors.muted, borderColor: hasActiveFilters ? '#E60012' : colors.border },
+            ]}
+            onPress={openFilterSheet}
+          >
+            <Feather name="filter" size={13} color={hasActiveFilters ? '#E60012' : colors.textSecondary} />
+            <Text style={[styles.filterBtnText, { color: hasActiveFilters ? '#E60012' : colors.textSecondary }]}>
+              Filter{hasActiveFilters ? ' ●' : ''}
             </Text>
-            <Feather name="chevron-down" size={14} color={colors.textSecondary} style={{ marginRight: 8 }} />
-          </Pressable>
-          <Pressable style={styles.gridToggleBtn}>
-            <Feather name="grid" size={14} color={colors.icon} />
           </Pressable>
         </View>
       </View>
@@ -676,7 +703,7 @@ export function InventoryScreen() {
           if (activeTab === 'vehicles') return getVehicleId(item as IDealerVehicle);
           return getServiceId(item as IService);
         }}
-        contentContainerStyle={[styles.list, { paddingBottom: tabBarOffset + ctaHeight + 72 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: tabBarOffset + 80 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => fetchInventory(true)} />
@@ -722,37 +749,120 @@ export function InventoryScreen() {
         }
       />
 
-      {/* Floating Action Button (FAB) + Prompt Banner */}
-      <View
-        style={[
-          styles.bottomCTAContainer,
-          { bottom: tabBarOffset, backgroundColor: colors.muted, borderTopColor: colors.border },
-        ]}
-        onLayout={(e) => setCtaHeight(e.nativeEvent.layout.height)}
-      >
-        <View style={styles.ctaLeft}>
-          <View style={styles.ctaIconBox}>
-            <Feather name="box" size={18} color={colors.icon} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.ctaTitle, { color: colors.textPrimary }]}>Keep your inventory updated!</Text>
-            <Text style={[styles.ctaSubtitle, { color: colors.textSecondary }]} numberOfLines={2}>
-              Regular updates help you manage stock better and avoid missing sales.
-            </Text>
-          </View>
-        </View>
-        <Pressable style={styles.ctaBtn} onPress={handleAddNew}>
-          <Text style={styles.ctaBtnText}>Add New Item</Text>
-        </Pressable>
-      </View>
-
       {/* FAB */}
       <Pressable
-        style={[styles.fabBtn, { bottom: tabBarOffset + ctaHeight + 12 }]}
+        style={[styles.fabBtn, { bottom: tabBarOffset + 16 }]}
         onPress={handleAddNew}
       >
         <Feather name="plus" size={24} color="#ffffff" />
       </Pressable>
+
+      {/* Filter Bottom Sheet */}
+      <BottomSheet visible={showFilterSheet} onClose={() => setShowFilterSheet(false)} presentation="panel">
+        <View style={{ padding: 16, gap: 20 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontSize: 16, fontFamily: 'Inter_700Bold', color: colors.textPrimary }}>Filter & Sort</Text>
+            <Pressable onPress={() => setShowFilterSheet(false)}>
+              <Feather name="x" size={20} color={colors.textPrimary} />
+            </Pressable>
+          </View>
+
+          {/* Sort section */}
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 13, fontFamily: 'Inter_600SemiBold', color: colors.textSecondary }}>Sort By</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {([
+                { key: 'newest', label: 'Newest First' },
+                { key: 'price_asc', label: 'Price: Low → High' },
+                { key: 'price_desc', label: 'Price: High → Low' },
+                { key: 'name_asc', label: 'Name A → Z' },
+              ] as const).map((o) => (
+                <Pressable
+                  key={o.key}
+                  onPress={() => { lightHaptic(); setDraftSort(o.key); }}
+                  style={{
+                    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1,
+                    backgroundColor: draftSort === o.key ? '#E60012' : colors.muted,
+                    borderColor: draftSort === o.key ? '#E60012' : colors.border,
+                  }}
+                >
+                  <Text style={{ color: draftSort === o.key ? '#fff' : colors.textPrimary, fontSize: 13, fontFamily: 'Inter_500Medium' }}>{o.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          {/* Stock Filter (Products only) */}
+          {activeTab === 'products' && (
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontSize: 13, fontFamily: 'Inter_600SemiBold', color: colors.textSecondary }}>Stock Status</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {([
+                  { key: 'all', label: 'All', color: colors.textPrimary },
+                  { key: 'in_stock', label: '✓ In Stock', color: '#10B981' },
+                  { key: 'low_stock', label: '⚠ Low Stock', color: '#F59E0B' },
+                  { key: 'out_of_stock', label: '✕ Out of Stock', color: '#EF4444' },
+                ] as const).map((o) => (
+                  <Pressable
+                    key={o.key}
+                    onPress={() => { lightHaptic(); setDraftStockFilter(o.key); }}
+                    style={{
+                      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1,
+                      backgroundColor: draftStockFilter === o.key ? '#E60012' : colors.muted,
+                      borderColor: draftStockFilter === o.key ? '#E60012' : colors.border,
+                    }}
+                  >
+                    <Text style={{ color: draftStockFilter === o.key ? '#fff' : o.color, fontSize: 13, fontFamily: 'Inter_500Medium' }}>{o.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Availability Filter (Vehicles only) */}
+          {activeTab === 'vehicles' && (
+            <View style={{ gap: 8 }}>
+              <Text style={{ fontSize: 13, fontFamily: 'Inter_600SemiBold', color: colors.textSecondary }}>Availability</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {([
+                  { key: 'all', label: 'All' },
+                  { key: 'available', label: '✓ Available' },
+                  { key: 'reserved', label: '⏳ Reserved' },
+                  { key: 'sold', label: 'Sold' },
+                ] as const).map((o) => (
+                  <Pressable
+                    key={o.key}
+                    onPress={() => { lightHaptic(); setDraftAvailFilter(o.key); }}
+                    style={{
+                      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1,
+                      backgroundColor: draftAvailFilter === o.key ? '#E60012' : colors.muted,
+                      borderColor: draftAvailFilter === o.key ? '#E60012' : colors.border,
+                    }}
+                  >
+                    <Text style={{ color: draftAvailFilter === o.key ? '#fff' : colors.textPrimary, fontSize: 13, fontFamily: 'Inter_500Medium' }}>{o.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Action row */}
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+            <Pressable
+              onPress={resetFilters}
+              style={{ flex: 1, paddingVertical: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.muted, alignItems: 'center' }}
+            >
+              <Text style={{ color: colors.textPrimary, fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>Reset</Text>
+            </Pressable>
+            <Pressable
+              onPress={applyFilters}
+              style={{ flex: 2, paddingVertical: 12, borderRadius: 10, backgroundColor: '#E60012', alignItems: 'center' }}
+            >
+              <Text style={{ color: '#fff', fontFamily: 'Inter_700Bold', fontSize: 14 }}>Apply Filters</Text>
+            </Pressable>
+          </View>
+        </View>
+      </BottomSheet>
 
     </View>
   );
@@ -816,6 +926,17 @@ const styles = StyleSheet.create({
   filterSlidersBtn: {
     padding: 4,
   },
+  filterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginRight: 6,
+  },
+  filterBtnText: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
   tabsRow: { flexDirection: 'row', gap: 8, paddingBottom: 4 },
   tab: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10 },
   tabText: { fontSize: 12, fontFamily: 'Inter_700Bold' },

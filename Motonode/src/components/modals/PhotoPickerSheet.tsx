@@ -10,6 +10,8 @@ interface PhotoPickerSheetProps {
   visible: boolean;
   onClose: () => void;
   onSelect: (option: PhotoPickerOption) => void;
+  title?: string;
+  subtitle?: string;
 }
 
 const OPTIONS: {
@@ -35,7 +37,13 @@ const OPTIONS: {
   },
 ];
 
-export function PhotoPickerSheet({ visible, onClose, onSelect }: PhotoPickerSheetProps) {
+export function PhotoPickerSheet({
+  visible,
+  onClose,
+  onSelect,
+  title = 'Add Photo',
+  subtitle = 'Photos only — video upload is not supported',
+}: PhotoPickerSheetProps) {
   const colors = useColors();
 
   return (
@@ -49,10 +57,8 @@ export function PhotoPickerSheet({ visible, onClose, onSelect }: PhotoPickerShee
       <Pressable style={styles.backdrop} onPress={onClose}>
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
           <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Add Photo</Text>
-          <Text style={[styles.subtitle, { color: colors.textTertiary }]}>
-            Photos only — video upload is not supported
-          </Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+          <Text style={[styles.subtitle, { color: colors.textTertiary }]}>{subtitle}</Text>
 
           <View style={styles.options}>
             {OPTIONS.map((option) => (

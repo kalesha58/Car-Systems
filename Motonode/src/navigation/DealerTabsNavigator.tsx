@@ -95,6 +95,8 @@ function DealerCustomTabBar({ state, navigation }: BottomTabBarProps) {
         {state.routes.map((route, index) => {
           const isFocused = state.index === index;
           const isMiddle = route.name === MIDDLE_ROUTE;
+          // Hide Bank from the tab bar (accessible via Profile menu)
+          if (route.name === DealerTabRoutes.Bank) return null;
 
           const onPress = () => {
             lightHaptic();
@@ -219,7 +221,6 @@ export function DealerTabsNavigator() {
       {capabilities.hasDrive ? (
         <Tab.Screen name={DealerTabRoutes.Drive} component={DriveScreen} />
       ) : null}
-      <Tab.Screen name={DealerTabRoutes.Bank} component={DealerBankScreen} />
       <Tab.Screen name={DealerTabRoutes.Profile} component={DealerProfileScreen} />
     </Tab.Navigator>
   );

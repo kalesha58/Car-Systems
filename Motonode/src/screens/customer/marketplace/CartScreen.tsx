@@ -453,7 +453,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
     justifyContent: 'space-between',
-    backgroundColor: '#E60012',
   },
   circularBackBtn: {
     width: 36,

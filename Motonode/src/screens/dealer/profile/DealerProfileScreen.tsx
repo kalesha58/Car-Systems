@@ -137,7 +137,8 @@ export function DealerProfileScreen() {
 
   const menuItems = [
     { icon: 'file-text', label: 'Business Details', sublabel: 'View your submitted registration info', color: '#E60012', bg: '#FEF2F2', route: DealerStackRoutes.BusinessDetails },
-    { icon: 'calendar', label: 'Test Drive Settings', sublabel: 'Manage vehicles, slots & availability', color: '#8B5CF6', bg: '#F3E8FF', route: null },
+    { icon: 'credit-card', label: 'Bank & Payments', sublabel: 'Manage bank account, UPI & payouts', color: '#0EA5E9', bg: '#E0F2FE', route: DealerStackRoutes.BankDetails },
+    { icon: 'calendar', label: 'Test Drive Settings', sublabel: 'Manage vehicles, slots & availability', color: '#8B5CF6', bg: '#F3E8FF', route: DealerStackRoutes.StoreSettings },
     { icon: 'file-text', label: 'GST Information', sublabel: 'View and manage GST details', color: '#7C3AED', bg: '#F5F3FF', route: DealerStackRoutes.GSTInfo },
     { icon: 'bell', label: 'Notification Settings', sublabel: 'Manage order & booking alerts', color: '#EF4444', bg: '#FEF2F2', route: DealerStackRoutes.NotificationSettings },
     { icon: 'shield', label: 'Privacy & Security', sublabel: 'Password, settings and delete account', color: '#FF1A1A', bg: '#F2F2F2', route: DealerStackRoutes.PrivacySecurity },

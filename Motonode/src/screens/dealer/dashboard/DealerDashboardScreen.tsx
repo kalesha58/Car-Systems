@@ -157,12 +157,12 @@ export function DealerDashboardScreen() {
   );
 
   const stats = [
-    { label: 'Products', value: String(productCount), icon: 'box' },
-    { label: 'Vehicles', value: String(vehicleCount), icon: 'truck' },
-    { label: 'Services', value: String(serviceCount), icon: 'tool' },
-    { label: 'Test Drives', value: String(testDriveCount), icon: 'navigation' },
-    { label: 'Orders', value: String(orderCount), icon: 'shopping-bag' },
-    { label: 'Revenue', value: formatRevenue(revenueMtd), icon: 'trending-up' },
+    { label: 'Products', value: String(productCount), icon: 'box', route: DealerTabRoutes.Inventory as string, tab: 'products' },
+    { label: 'Vehicles', value: String(vehicleCount), icon: 'truck', route: DealerTabRoutes.Inventory as string, tab: 'vehicles' },
+    { label: 'Services', value: String(serviceCount), icon: 'tool', route: DealerTabRoutes.Inventory as string, tab: 'services' },
+    { label: 'Test Drives', value: String(testDriveCount), icon: 'navigation', route: DealerTabRoutes.Drive as string, tab: null },
+    { label: 'Orders', value: String(orderCount), icon: 'shopping-bag', route: DealerTabRoutes.Orders as string, tab: null },
+    { label: 'Revenue', value: formatRevenue(revenueMtd), icon: 'trending-up', route: null, tab: null },
   ];
 
   const insightChips = [
@@ -419,20 +419,28 @@ export function DealerDashboardScreen() {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsScrollRow}>
           {stats.map((s) => (
-            <View
+            <Pressable
               key={s.label}
               style={[
                 styles.statCard,
                 elevatedCardShadow,
                 { backgroundColor: colors.card, borderColor: colors.border },
               ]}
+              onPress={() => {
+                if (!s.route) return;
+                lightHaptic();
+                navigation.navigate(s.route as any);
+              }}
             >
               <View style={[styles.statIconBox, { backgroundColor: colors.primarySubtle }]}>
                 <Feather name={s.icon as 'box'} size={16} color={colors.primary} />
               </View>
               <Text style={[styles.statCardValue, { color: colors.textPrimary }]}>{s.value}</Text>
               <Text style={[styles.statCardLabel, { color: colors.textSecondary }]}>{s.label}</Text>
-            </View>
+              {s.route ? (
+                <Feather name="chevron-right" size={10} color={colors.textTertiary} style={{ marginTop: 2 }} />
+              ) : null}
+            </Pressable>
           ))}
         </ScrollView>
 

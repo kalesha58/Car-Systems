@@ -26,6 +26,7 @@ import type { IDealerVehicle } from '@app-types/vehicle';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { toApiTimeHHmm } from '@utils/bookingMappers';
 import { getVehicleDisplayName, getVehicleId } from '@utils/displayMappers';
+import { getVehicleImages } from '@utils/vehicleImages';
 import { successHaptic, lightHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
 import { VehicleDetailSkeleton } from '@components/loaders';
@@ -107,9 +108,7 @@ export function VehicleDetailScreen({ route, navigation }: VehicleDetailScreenPr
 
   const vehicleImages = useMemo(() => {
     if (!vehicle) return [];
-    const primary = vehicle.images?.[0];
-    if (vehicle.images && vehicle.images.length > 0) return vehicle.images;
-    return primary ? [primary] : [];
+    return getVehicleImages(vehicle);
   }, [vehicle]);
 
   const vehicleSpecs = useMemo(() => {
@@ -229,10 +228,12 @@ export function VehicleDetailScreen({ route, navigation }: VehicleDetailScreenPr
             ))}
           </View>
 
-          <View style={[styles.mainImagePanel, { backgroundColor: colors.muted }]}>
-            <Image source={{ uri: vehicleImages[activeImageIndex] ?? vehicle.images?.[0] }} style={styles.vehicleImage} resizeMode="cover" />
-            <View style={styles.pageIndicator}>
-              <Text style={styles.pageIndicatorText}>{activeImageIndex + 1} / {vehicleImages.length}</Text>
+          <View style={styles.mainImageShadow}>
+            <View style={[styles.mainImagePanel, { backgroundColor: colors.muted }]}>
+              <Image source={{ uri: vehicleImages[activeImageIndex] ?? vehicleImages[0] }} style={styles.vehicleImage} resizeMode="cover" />
+              <View style={styles.pageIndicator}>
+                <Text style={styles.pageIndicatorText}>{activeImageIndex + 1} / {vehicleImages.length}</Text>
+              </View>
             </View>
           </View>
         </View>
@@ -532,7 +533,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginTop: 12,
     gap: 12,
-    height: 250,
+    alignItems: 'center',
   },
   thumbnailSidebar: {
     width: 54,
@@ -552,12 +553,20 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 5,
   },
-  mainImagePanel: {
+  mainImageShadow: {
     flex: 1,
-    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  mainImagePanel: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: 16,
     overflow: 'hidden',
-    height: '100%',
     position: 'relative',
+    elevation: 4,
   },
   vehicleImage: { width: '100%', height: '100%' },
   pageIndicator: {

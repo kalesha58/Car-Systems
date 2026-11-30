@@ -39,8 +39,14 @@ function matchesSpec(value: unknown, chosen: string[]): boolean {
   return chosen.some((c) => values.includes(c));
 }
 
+function toTimestamp(value?: string): number {
+  if (!value) return 0;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
 export function filterProducts(products: IProduct[], filters: ProductFilters) {
-  return products.filter((product) => {
+  const filtered = products.filter((product) => {
     // Category filter uses category names (it used to compare ids like "riding-gear" and never matched).
     if (filters.categories.length && !filters.categories.includes(product.category ?? '')) {
       return false;
@@ -71,10 +77,38 @@ export function filterProducts(products: IProduct[], filters: ProductFilters) {
     }
     return true;
   });
+
+  switch (filters.sortBy) {
+    case 'price-asc':
+      return filtered.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return filtered.sort((a, b) => b.price - a.price);
+    case 'popular':
+      return filtered.sort(
+        (a, b) =>
+          (b.reviewCount ?? 0) - (a.reviewCount ?? 0) ||
+          (b.averageRating ?? 0) - (a.averageRating ?? 0) ||
+          (b.discountPercentage ?? 0) - (a.discountPercentage ?? 0),
+      );
+    case 'rating':
+      return filtered.sort(
+        (a, b) =>
+          (b.averageRating ?? 0) - (a.averageRating ?? 0) ||
+          (b.reviewCount ?? 0) - (a.reviewCount ?? 0),
+      );
+    case 'discount':
+      return filtered.sort(
+        (a, b) => (b.discountPercentage ?? 0) - (a.discountPercentage ?? 0) || a.price - b.price,
+      );
+    case 'newest':
+      return filtered.sort((a, b) => toTimestamp(b.createdAt) - toTimestamp(a.createdAt));
+    default:
+      return filtered;
+  }
 }
 
 export function filterVehicles(vehicles: IDealerVehicle[], filters: VehicleFilters) {
-  return vehicles.filter((vehicle) => {
+  const filtered = vehicles.filter((vehicle) => {
     const typeKey = vehicle.vehicleType?.toLowerCase() as 'car' | 'bike' | undefined;
     if (filters.types.length && typeKey && !filters.types.includes(typeKey)) {
       return false;
@@ -97,10 +131,23 @@ export function filterVehicles(vehicles: IDealerVehicle[], filters: VehicleFilte
     }
     return true;
   });
+
+  switch (filters.sortBy) {
+    case 'price-asc':
+      return filtered.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return filtered.sort((a, b) => b.price - a.price);
+    case 'year-desc':
+      return filtered.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+    case 'newest':
+      return filtered.sort((a, b) => toTimestamp(b.createdAt) - toTimestamp(a.createdAt));
+    default:
+      return filtered;
+  }
 }
 
 export function filterServices(services: IService[], filters: ServiceFilters) {
-  return services.filter((service) => {
+  const filtered = services.filter((service) => {
     if (filters.categories.length && service.category && !filters.categories.includes(service.category)) {
       return false;
     }
@@ -112,4 +159,17 @@ export function filterServices(services: IService[], filters: ServiceFilters) {
     }
     return true;
   });
+
+  switch (filters.sortBy) {
+    case 'price-asc':
+      return filtered.sort((a, b) => a.price - b.price);
+    case 'price-desc':
+      return filtered.sort((a, b) => b.price - a.price);
+    case 'duration-asc':
+      return filtered.sort((a, b) => (a.durationMinutes ?? 0) - (b.durationMinutes ?? 0));
+    case 'newest':
+      return filtered.sort((a, b) => toTimestamp(b.createdAt) - toTimestamp(a.createdAt));
+    default:
+      return filtered;
+  }
 }

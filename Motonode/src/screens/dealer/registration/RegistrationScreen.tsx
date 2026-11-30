@@ -318,6 +318,7 @@ export function RegistrationScreen({ navigation, route }: Props) {
   const [currentStep, setCurrentStep] = useState(1); // 1: Basic Info, 2: Business Details, 3: Documents, 4: Shop Photos
   const [statePickerVisible, setStatePickerVisible] = useState(false);
   const [cityPickerVisible, setCityPickerVisible] = useState(false);
+  const [citySearch, setCitySearch] = useState('');
   const [bankPickerVisible, setBankPickerVisible] = useState(false);
   const [openTimePickerVisible, setOpenTimePickerVisible] = useState(false);
   const [closeTimePickerVisible, setCloseTimePickerVisible] = useState(false);
@@ -889,33 +890,89 @@ export function RegistrationScreen({ navigation, route }: Props) {
       <BookingPickerSheet
         visible={cityPickerVisible}
         title="Select City"
-        onClose={() => setCityPickerVisible(false)}
+        onClose={() => {
+          setCityPickerVisible(false);
+          setCitySearch('');
+        }}
       >
-        {form.state ? (CITIES_BY_STATE[form.state] || []).map((item) => {
-          const selected = form.city === item;
-          return (
-            <Pressable
-              key={item}
-              style={[
-                styles.pickerOption,
-                {
-                  backgroundColor: selected ? colors.primarySubtle : colors.muted,
-                  borderColor: selected ? colors.primary : colors.border,
-                },
-              ]}
-              onPress={() => {
-                lightHaptic();
-                setForm(prev => ({ ...prev, city: item }));
-                setCityPickerVisible(false);
-              }}
-            >
-              <Text style={[styles.pickerOptionText, { color: colors.textPrimary }]}>
-                {item}
-              </Text>
-              {selected && <Feather name="check" size={16} color={colors.primary} />}
+        {/* Search input */}
+        <View
+          style={[
+            styles.pickerOption,
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: colors.muted,
+              borderColor: colors.border,
+              paddingHorizontal: 12,
+              gap: 8,
+            },
+          ]}
+        >
+          <Feather name="search" size={15} color={colors.textTertiary} />
+          <TextInput
+            style={[styles.pickerOptionText, { flex: 1, color: colors.textPrimary, paddingVertical: Platform.OS === 'ios' ? 4 : 0 }]}
+            placeholder="Search city..."
+            placeholderTextColor={colors.textTertiary}
+            value={citySearch}
+            onChangeText={setCitySearch}
+            autoCorrect={false}
+            autoCapitalize="words"
+          />
+          {citySearch.length > 0 && (
+            <Pressable onPress={() => setCitySearch('')} hitSlop={8}>
+              <Feather name="x" size={15} color={colors.textTertiary} />
             </Pressable>
-          );
-        }) : null}
+          )}
+        </View>
+
+        {/* Filtered city list */}
+        {form.state
+          ? (() => {
+              const allCities = CITIES_BY_STATE[form.state] || [];
+              const filtered = citySearch.trim().length === 0
+                ? allCities
+                : allCities.filter(c =>
+                    c.toLowerCase().includes(citySearch.trim().toLowerCase())
+                  );
+              if (filtered.length === 0) {
+                return (
+                  <View style={{ alignItems: 'center', paddingVertical: 24, gap: 6 }}>
+                    <Feather name="map-pin" size={24} color={colors.textTertiary} />
+                    <Text style={[styles.pickerOptionText, { color: colors.textTertiary }]}>
+                      No city found for "{citySearch.trim()}"
+                    </Text>
+                  </View>
+                );
+              }
+              return filtered.map((item) => {
+                const selected = form.city === item;
+                return (
+                  <Pressable
+                    key={item}
+                    style={[
+                      styles.pickerOption,
+                      {
+                        backgroundColor: selected ? colors.primarySubtle : colors.muted,
+                        borderColor: selected ? colors.primary : colors.border,
+                      },
+                    ]}
+                    onPress={() => {
+                      lightHaptic();
+                      setForm(prev => ({ ...prev, city: item }));
+                      setCityPickerVisible(false);
+                      setCitySearch('');
+                    }}
+                  >
+                    <Text style={[styles.pickerOptionText, { color: colors.textPrimary }]}>
+                      {item}
+                    </Text>
+                    {selected && <Feather name="check" size={16} color={colors.primary} />}
+                  </Pressable>
+                );
+              });
+            })()
+          : null}
       </BookingPickerSheet>
 
       <BookingPickerSheet

@@ -8,15 +8,16 @@ import { useColors } from '@hooks/useColors';
 interface CartIconButtonProps {
   onPress: () => void;
   size?: number;
+  color?: string;
 }
 
-export function CartIconButton({ onPress, size = 22 }: CartIconButtonProps) {
+export function CartIconButton({ onPress, size = 22, color }: CartIconButtonProps) {
   const colors = useColors();
   const { count: cartCount } = useCart();
 
   return (
     <Pressable style={styles.iconBtn} onPress={onPress}>
-      <Feather name="shopping-cart" size={size} color={colors.textSecondary} />
+      <Feather name="shopping-cart" size={size} color={color ?? colors.textSecondary} />
       {cartCount > 0 && (
         <View style={[styles.badge, { backgroundColor: colors.primary }]}>
           <Text style={styles.badgeText}>{cartCount}</Text>

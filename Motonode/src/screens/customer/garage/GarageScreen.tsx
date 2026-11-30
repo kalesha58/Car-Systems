@@ -289,11 +289,6 @@ export function GarageScreen() {
       <ChromeHeader style={styles.header} contentPad={12}>
         <View style={styles.headerRow}>
           <Text style={[styles.headerTitle, { color: colors.headerForeground }]}>My Garage</Text>
-          <View style={styles.headerActions}>
-            <Pressable style={styles.iconBtn} onPress={handleAddVehicle}>
-              <Feather name="plus" size={20} color={colors.headerForeground} />
-            </Pressable>
-          </View>
         </View>
       </ChromeHeader>
 
@@ -312,7 +307,10 @@ export function GarageScreen() {
         ) : (
         <ScrollView
           style={styles.listFlex}
-          contentContainerStyle={[styles.content, { paddingBottom: tabBarPadding }]}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: tabBarPadding + (activeTab === 0 ? 80 : 0) },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             activeTab === 0 ? (
@@ -341,24 +339,6 @@ export function GarageScreen() {
                     </Text>
                   </View>
                 )}
-
-                <Pressable
-                  style={[styles.addDottedBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
-                  onPress={handleAddVehicle}
-                >
-                  <View style={styles.dottedBtnLeft}>
-                    <View style={[styles.plusCircleBadge, { backgroundColor: colors.primarySubtle }]}>
-                      <Feather name="plus" size={16} color={colors.link} />
-                    </View>
-                    <View>
-                      <Text style={[styles.dottedTitle, { color: colors.textPrimary }]}>Add New Vehicle</Text>
-                      <Text style={[styles.dottedSub, { color: colors.textSecondary }]}>
-                        Add your vehicle to get personalized service reminders
-                      </Text>
-                    </View>
-                  </View>
-                  <Feather name="chevron-right" size={18} color={colors.textSecondary} />
-                </Pressable>
               </>
             )}
           </View>
@@ -408,6 +388,21 @@ export function GarageScreen() {
         </ScrollView>
         )}
       </View>
+
+      {activeTab === 0 && (
+        <Pressable
+          style={[
+            styles.fabBtn,
+            {
+              backgroundColor: colors.primary,
+              bottom: tabBarPadding + 16,
+            },
+          ]}
+          onPress={handleAddVehicle}
+        >
+          <Feather name="plus" size={24} color={colors.white} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -429,13 +424,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     textAlign: 'center',
   },
-  headerActions: {
-    position: 'absolute',
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   contentSheet: {
     flex: 1,
     paddingTop: spacing.md,
@@ -505,31 +493,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   docsText: { fontSize: 12, fontFamily: 'Inter_700Bold' },
-  addDottedBtn: {
-    flexDirection: 'row',
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderRadius: 16,
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  dottedBtnLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  plusCircleBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  fabBtn: {
+    position: 'absolute',
+    right: 16,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
-  dottedTitle: { fontSize: 13, fontFamily: 'Inter_700Bold' },
-  dottedSub: { fontSize: 10, marginTop: 2, flexWrap: 'wrap', flex: 1 },
   ordersContainer: { gap: 12 },
   ordersHeader: { marginBottom: 4, gap: 2 },
   ordersTitle: { fontSize: 18, fontFamily: 'Inter_700Bold' },

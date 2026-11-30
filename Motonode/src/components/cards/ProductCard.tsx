@@ -70,6 +70,10 @@ export function ProductCard({
     } else {
       toggleWishlist(productId);
     }
+    showToast(
+      liked ? `${product.name} removed from wishlist` : `${product.name} added to wishlist!`,
+      liked ? 'info' : 'success',
+    );
   };
 
   const handleAddToCart = () => {
@@ -169,29 +173,36 @@ export function ProductCard({
             </Text>
           </View>
         )}
-        <View style={styles.priceRow}>
-          <Text style={[styles.price, { color: colors.textPrimary }]}>
-            ₹{product.price.toLocaleString('en-IN')}
-          </Text>
-          {discount > 0 && product.originalPrice != null && (
-            <Text style={[styles.originalPrice, { color: colors.textTertiary }]}>
-              ₹{product.originalPrice.toLocaleString('en-IN')}
+        <View style={styles.footer}>
+          <View
+            style={[
+              styles.priceRow,
+              !(showAddToCart && inStock) && styles.priceRowNoAction,
+            ]}
+          >
+            <Text style={[styles.price, { color: colors.textPrimary }]}>
+              ₹{product.price.toLocaleString('en-IN')}
             </Text>
+            {discount > 0 && product.originalPrice != null && (
+              <Text style={[styles.originalPrice, { color: colors.textTertiary }]}>
+                ₹{product.originalPrice.toLocaleString('en-IN')}
+              </Text>
+            )}
+          </View>
+          {showAddToCart && inStock && (
+            <Pressable
+              style={[
+                styles.addToCartBtn,
+                isWeb && styles.addToCartBtnWeb,
+                { borderColor: colors.primary },
+              ]}
+              onPress={handleAddToCart}
+            >
+              <Feather name="shopping-cart" size={14} color={colors.primary} />
+              <Text style={[styles.addToCartText, { color: colors.primary }]}>Add to Cart</Text>
+            </Pressable>
           )}
         </View>
-        {showAddToCart && inStock && (
-          <Pressable
-            style={[
-              styles.addToCartBtn,
-              isWeb && styles.addToCartBtnWeb,
-              { borderColor: colors.primary },
-            ]}
-            onPress={handleAddToCart}
-          >
-            <Feather name="shopping-cart" size={14} color={colors.primary} />
-            <Text style={[styles.addToCartText, { color: colors.primary }]}>Add to Cart</Text>
-          </Pressable>
-        )}
       </View>
     </Pressable>
   );
@@ -244,14 +255,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   outOfStockText: { color: '#fff', fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  info: { padding: 8 },
+  info: { padding: 8, flexGrow: 1 },
   brand: { fontSize: 10, fontFamily: 'Inter_600SemiBold', marginBottom: 1 },
   name: { fontSize: 12, fontFamily: 'Inter_500Medium', lineHeight: 16, marginBottom: 2 },
   dealerRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 2 },
   dealerText: { fontSize: 9, fontFamily: 'Inter_400Regular' },
   ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
   rating: { fontSize: 10, fontFamily: 'Inter_400Regular' },
+  footer: { marginTop: 'auto', paddingTop: 2 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  priceRowNoAction: { marginBottom: 0 },
   price: { fontSize: 14, fontFamily: 'Inter_700Bold' },
   originalPrice: {
     fontSize: 11,

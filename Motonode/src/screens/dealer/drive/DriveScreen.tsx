@@ -340,8 +340,8 @@ const styles = StyleSheet.create({
   upcomingBadgeText: { color: '#ffffff', fontSize: 11, fontFamily: 'Inter_700Bold' },
   filtersWrapper: { paddingVertical: 8 },
   filtersRow: { gap: 8, paddingRight: 16, alignItems: 'center' },
-  filterChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
-  filterText: { fontSize: 12, fontFamily: 'Inter_700Bold' },
+  filterChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, minWidth: 72, alignItems: 'center' },
+  filterText: { fontSize: 12, fontFamily: 'Inter_700Bold', textAlign: 'center' },
   content: { padding: 16, gap: 14 },
   calendarHint: {
     flexDirection: 'row',
