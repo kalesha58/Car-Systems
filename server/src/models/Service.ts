@@ -22,9 +22,12 @@ export interface IServiceDocument extends Document {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
   slotDurationMinutes?: number;
   slotBookingEnabled?: boolean;
+  /** How many customers can book the same time slot. */
+  maxBookingsPerSlot?: number;
   commissionPercentage?: number;
   serviceCoverageAreas?: string;
   travelFeeEnabled?: boolean;
@@ -123,6 +126,10 @@ const serviceSchema = new Schema<IServiceDocument>(
       type: String,
       trim: true,
     },
+    serviceSubCategories: {
+      type: [String],
+      default: undefined,
+    },
     slotDurationMinutes: {
       type: Number,
       min: 1,
@@ -130,6 +137,12 @@ const serviceSchema = new Schema<IServiceDocument>(
     slotBookingEnabled: {
       type: Boolean,
       default: false,
+    },
+    maxBookingsPerSlot: {
+      type: Number,
+      min: 1,
+      max: 20,
+      default: 1,
     },
     commissionPercentage: {
       type: Number,
@@ -168,6 +181,7 @@ serviceSchema.index({ vehicleType: 1 });
 serviceSchema.index({ vehicleModel: 1 });
 serviceSchema.index({ vehicleBrand: 1 });
 serviceSchema.index({ serviceSubCategory: 1 });
+serviceSchema.index({ serviceSubCategories: 1 });
 serviceSchema.index({ servicePackage: 1 });
 serviceSchema.index({ name: 'text', description: 'text' });
 

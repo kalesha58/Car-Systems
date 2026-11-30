@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -39,6 +38,8 @@ import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getOrderId, getServiceId } from '@utils/displayMappers';
 import { lightHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
+import { useOrderItemImages } from '@hooks/useOrderItemImages';
 
 type GarageScreenNavigationProp = CompositeNavigationProp<
   BottomTabNavigationProp<CustomerTabParamList, typeof CustomerTabRoutes.Garage>,
@@ -53,8 +54,6 @@ const GARAGE_TABS = [
 
 const BOOKINGS_TAB_INDEX = 1;
 const ORDERS_TAB_INDEX = 2;
-const DEFAULT_VEHICLE_IMAGE =
-  'https://images.unsplash.com/photo-1494976388531-d1058498cdd5?w=600&q=80';
 
 export function GarageScreen() {
   const colors = useColors();
@@ -68,6 +67,7 @@ export function GarageScreen() {
 
   const [vehicles, setVehicles] = useState<UserVehicle[]>([]);
   const [orders, setOrders] = useState<IOrderData[]>([]);
+  const orderImages = useOrderItemImages(orders);
   const [services, setServices] = useState<IService[]>([]);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -203,7 +203,7 @@ export function GarageScreen() {
   };
 
   const renderVehicleCard = (v: UserVehicle) => {
-    const image = v.images?.[0] ?? DEFAULT_VEHICLE_IMAGE;
+    const image = v.images?.[0];
     const docCount = [v.documents?.rc, v.documents?.insurance, v.documents?.pollution, v.documents?.dl].filter(
       Boolean,
     ).length;
@@ -214,7 +214,7 @@ export function GarageScreen() {
         style={[styles.vehicleCard, { backgroundColor: colors.card, borderColor: colors.border }]}
       >
         <Pressable onPress={() => openVehicleDetail(v.id)}>
-          <Image source={{ uri: image }} style={styles.vehicleImg} resizeMode="cover" />
+          <ImageWithPlaceholder uri={image} style={styles.vehicleImg} icon="truck" iconSize={28} />
         </Pressable>
 
         <View style={styles.vehicleInfo}>
@@ -380,6 +380,7 @@ export function GarageScreen() {
                   <OrderCard
                     key={getOrderId(order)}
                     order={order}
+                    imageUri={order.items[0]?.productId ? orderImages[order.items[0].productId] : undefined}
                     onPress={() =>
                       navigation.navigate(CustomerStackRoutes.OrderTracking, {
                         id: getOrderId(order),

@@ -1,4 +1,5 @@
 import type { IDealerInfo } from './dealer';
+import type { ISizeStock, ProductKind, SpecAttributes } from './productSpec';
 import type { IPaginationResponse } from './dealer';
 
 export interface IProduct {
@@ -19,6 +20,15 @@ export interface IProduct {
   status: string;
   deliveryTimeMinutes?: number;
   returnPolicy?: string;
+  returnable?: boolean;
+  returnDays?: number;
+  deliveryChargeType?: 'free' | 'paid';
+  deliveryCharge?: number;
+  productKind?: ProductKind;
+  gearType?: string;
+  attributes?: SpecAttributes;
+  sizeStock?: ISizeStock[];
+  colors?: string[];
   isSparePart?: boolean;
   batteryTypeId?: string;
   batteryTypeName?: string;

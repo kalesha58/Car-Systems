@@ -17,7 +17,21 @@ const getResendClient = (): Resend => {
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 
-const getFromAddress = (): string => process.env.RESEND_FROM || 'Motonode <onboarding@resend.dev>';
+let warnedTestSender = false;
+
+const getFromAddress = (): string => {
+  const from = process.env.RESEND_FROM || 'Motonode <onboarding@resend.dev>';
+  // Resend's shared test sender only delivers to the Resend account owner's own inbox, so
+  // password-reset and verification codes silently never reach real users.
+  if (!warnedTestSender && /@resend\.dev>?$/i.test(from.trim())) {
+    warnedTestSender = true;
+    logger.warn(
+      'RESEND_FROM uses the resend.dev test sender: emails only reach the Resend account owner. ' +
+        'Verify your domain in Resend and set RESEND_FROM (e.g. "Motonode <no-reply@yourdomain.com>").',
+    );
+  }
+  return from;
+};
 
 const sendViaResend = async (to: string, subject: string, html: string, text: string): Promise<void> => {
   const { error } = await getResendClient().emails.send({ from: getFromAddress(), to, subject, html, text });

@@ -21,9 +21,11 @@ export interface IService {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
   slotDurationMinutes?: number;
   slotBookingEnabled?: boolean;
+  maxBookingsPerSlot?: number;
   serviceCoverageAreas?: string;
   travelFeeEnabled?: boolean;
   travelFeeFreeKm?: number;
@@ -46,6 +48,7 @@ export interface IGetServicesRequest {
   vehicleBrand?: string;
   serviceType?: 'car_wash' | 'car_detailing' | 'car_automobile' | 'bike_automobile' | 'tire_service' | 'battery_service' | 'general';
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
 }
 
@@ -70,6 +73,7 @@ export interface ICreateServiceRequest {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
 }
 
@@ -93,9 +97,11 @@ export interface IUpdateServiceRequest {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
   slotDurationMinutes?: number;
   slotBookingEnabled?: boolean;
+  maxBookingsPerSlot?: number;
 }
 
 export interface IUpdateServiceImagesRequest {

@@ -1,6 +1,7 @@
 export { AuthProvider, useAuth } from './AuthContext';
 export { MobileVerificationProvider, useMobileVerificationGate } from './MobileVerificationContext';
-export { CartProvider, useCart } from './CartContext';
+export { CartProvider, useCart, cartLineKey, productNeedsSize } from './CartContext';
+export type { CartItem } from './CartContext';
 export { WishlistProvider, useWishlist } from './WishlistContext';
 export { DealerProvider, useDealer } from './DealerContext';
 export { ServiceBookingProvider, useServiceBooking } from './ServiceBookingContext';

@@ -1,4 +1,10 @@
-import { ProductBrand, IProductBrandDocument } from '../../models/ProductBrand';
+import {
+  ProductBrand,
+  IProductBrandDocument,
+  PRODUCT_BRAND_GROUPS,
+  ProductBrandGroup,
+} from '../../models/ProductBrand';
+import { AppError } from '../../utils/errorHandler';
 import { Product } from '../../models/Product';
 import { NotFoundError, ConflictError } from '../../utils/errorHandler';
 import { logger } from '../../utils/logger';
@@ -8,6 +14,7 @@ export interface IProductBrand {
   name: string;
   status: 'active' | 'inactive';
   sortOrder: number;
+  groups: ProductBrandGroup[];
   products?: number;
   createdAt: string;
 }
@@ -15,19 +22,30 @@ export interface IProductBrand {
 export interface IGetProductBrandsRequest {
   search?: string;
   status?: 'active' | 'inactive';
+  group?: ProductBrandGroup;
 }
 
 export interface ICreateProductBrandRequest {
   name: string;
   status?: 'active' | 'inactive';
   sortOrder?: number;
+  groups?: ProductBrandGroup[];
 }
 
 export interface IUpdateProductBrandRequest {
   name?: string;
   status?: 'active' | 'inactive';
   sortOrder?: number;
+  groups?: ProductBrandGroup[];
 }
+
+const normalizeGroups = (groups: unknown): ProductBrandGroup[] => {
+  if (groups === undefined || groups === null) return [];
+  if (!Array.isArray(groups)) throw new AppError('groups must be a list', 400);
+  const invalid = groups.find(g => !PRODUCT_BRAND_GROUPS.includes(g));
+  if (invalid) throw new AppError(`Unknown brand group "${invalid}"`, 400);
+  return Array.from(new Set(groups as ProductBrandGroup[]));
+};
 
 const productBrandToInterface = async (doc: IProductBrandDocument): Promise<IProductBrand> => {
   const products = await Product.countDocuments({ brand: doc.name });
@@ -37,6 +55,7 @@ const productBrandToInterface = async (doc: IProductBrandDocument): Promise<IPro
     name: doc.name,
     status: doc.status,
     sortOrder: doc.sortOrder ?? 0,
+    groups: doc.groups ?? [],
     products,
     createdAt: doc.createdAt?.toISOString() || new Date().toISOString(),
   };
@@ -51,6 +70,12 @@ export const getProductBrands = async (query: IGetProductBrandsRequest): Promise
 
   if (query.status) {
     filter.status = query.status;
+  }
+
+  if (query.group === 'general') {
+    filter.$or = [{ groups: { $size: 0 } }, { groups: { $exists: false } }, { groups: 'general' }];
+  } else if (query.group) {
+    filter.groups = query.group;
   }
 
   const brands = await ProductBrand.find(filter).sort({ sortOrder: 1, name: 1 });
@@ -75,6 +100,7 @@ export const createProductBrand = async (data: ICreateProductBrandRequest): Prom
     name: data.name.trim(),
     status: data.status || 'active',
     sortOrder: data.sortOrder ?? 0,
+    groups: normalizeGroups(data.groups),
   });
 
   await doc.save();
@@ -110,6 +136,10 @@ export const updateProductBrand = async (
 
   if (data.sortOrder !== undefined) {
     doc.sortOrder = data.sortOrder;
+  }
+
+  if (data.groups !== undefined) {
+    doc.groups = normalizeGroups(data.groups);
   }
 
   await doc.save();

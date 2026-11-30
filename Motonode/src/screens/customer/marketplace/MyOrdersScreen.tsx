@@ -2,7 +2,6 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Platform,
   Pressable,
   RefreshControl,
@@ -30,6 +29,8 @@ import {
   type OrderDisplayStatus,
 } from '@utils/displayMappers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
+import { useOrderItemImages } from '@hooks/useOrderItemImages';
 
 type CustomerStackParamList = {
   [CustomerStackRoutes.CustomerTabs]: undefined;
@@ -53,8 +54,6 @@ type MyOrdersScreenProps = NativeStackScreenProps<
 
 type OrderTab = 'All' | OrderDisplayStatus;
 
-const DEFAULT_PRODUCT_IMAGE =
-  'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=200&auto=format&fit=crop&q=80';
 
 const TABS: OrderTab[] = [
   'All',
@@ -72,6 +71,7 @@ export function MyOrdersScreen({ navigation }: MyOrdersScreenProps) {
 
   const [activeTab, setActiveTab] = useState<OrderTab>('All');
   const [orders, setOrders] = useState<IOrderData[]>([]);
+  const productImages = useOrderItemImages(orders);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,7 +169,11 @@ export function MyOrdersScreen({ navigation }: MyOrdersScreenProps) {
         </View>
 
         <View style={styles.cardBody}>
-          <Image source={{ uri: DEFAULT_PRODUCT_IMAGE }} style={styles.productImg} />
+          <ImageWithPlaceholder
+            uri={firstItem?.productId ? productImages[firstItem.productId] : undefined}
+            style={styles.productImg}
+            icon="package"
+          />
           <View style={styles.productInfo}>
             <Text style={[styles.productName, { color: colors.textPrimary }]} numberOfLines={1}>
               {firstItem?.name ?? 'Order items'}

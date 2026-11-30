@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { getKindForCategoryName } from '../data/productSpecConfig';
 import { VehicleBrand } from '../models/VehicleBrand';
 import { VehicleModel } from '../models/VehicleModel';
 import { DropdownOption } from '../models/DropdownOption';
@@ -18,6 +19,7 @@ type LeanCategory = {
   imageUrl?: string;
   sortOrder?: number;
   tileGroup?: CategoryTileGroup;
+  productKind?: "helmet" | "riding_gear" | "spare_part";
 };
 
 export interface IDropdownOption {
@@ -30,6 +32,7 @@ export interface IDropdownCategoryOption extends IDropdownOption {
   imageUrl?: string;
   sortOrder?: number;
   tileGroup?: 'products' | 'vehicles' | 'services';
+  productKind?: 'helmet' | 'riding_gear' | 'spare_part';
   activeProductCount?: number;
 }
 
@@ -50,7 +53,7 @@ export interface IDropdownResponse {
   /** Active services grouped by serviceType (e.g. tire_service). */
   serviceTypeCounts?: Record<string, number>;
   batteryTypes: IDropdownOption[];
-  productBrands: IDropdownOption[];
+  productBrands: Array<IDropdownOption & { groups: string[] }>;
 }
 
 export const getDropdownOptions = async (
@@ -163,6 +166,7 @@ export const getDropdownOptions = async (
         imageUrl: category.imageUrl,
         sortOrder: category.sortOrder ?? 0,
         tileGroup: category.tileGroup,
+        productKind: category.productKind ?? getKindForCategoryName(category.name),
         activeProductCount: activeProductCountByCategory.get(categoryId) ?? 0,
       };
     });
@@ -228,6 +232,7 @@ export const getDropdownOptions = async (
       productBrands: productBrands.map((brand) => ({
         label: brand.name,
         value: brand.name,
+        groups: (brand as { groups?: string[] }).groups ?? [],
       })),
     };
   } catch (error) {

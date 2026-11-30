@@ -14,7 +14,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
-import { CustomerStackRoutes } from '@constants/routes';
+import { CustomerStackRoutes, DealerStackRoutes } from '@constants/routes';
 import { useColors } from '@hooks/useColors';
 import {
   getNotifications,
@@ -115,8 +115,16 @@ export function NotificationsScreen() {
     }
 
     const orderId = notification.data?.orderId;
-    if (orderId) {
+    if (!orderId) return;
+    // Shared between customer and dealer stacks: open whichever order screen this stack has.
+    const routeNames: string[] = navigation.getState()?.routeNames ?? [];
+    if (routeNames.includes(CustomerStackRoutes.OrderTracking)) {
       navigation.navigate(CustomerStackRoutes.OrderTracking, { id: orderId });
+    } else if (routeNames.includes(DealerStackRoutes.DealerOrderDetail)) {
+      (navigation as unknown as { navigate: (name: string, params: object) => void }).navigate(
+        DealerStackRoutes.DealerOrderDetail,
+        { orderId },
+      );
     }
   };
 

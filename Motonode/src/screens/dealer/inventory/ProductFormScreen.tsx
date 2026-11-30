@@ -33,6 +33,9 @@ import { getProductId } from '@utils/displayMappers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import type { DealerStackParamList } from '@navigation/DealerNavigator';
 import type { DropdownOption } from '../../../types/dropdown';
+import { ProductSpecFields } from '@components/products/ProductSpecFields';
+import { findSpec, getProductSpecs, specFieldsFor } from '@services/productSpec.service';
+import type { IProductKindSpec, ISizeStock, SpecAttributes } from '../../../types/productSpec';
 
 type Props = NativeStackScreenProps<DealerStackParamList, typeof DealerStackRoutes.ProductForm>;
 
@@ -48,6 +51,15 @@ const DELIVERY_DAY_OPTIONS = [
   { days: 3, label: 'Within 3 days' },
   { days: 5, label: 'Within 5 days' },
   { days: 7, label: 'Within 7 days' },
+] as const;
+
+/** 0 means the product cannot be returned. */
+const RETURN_DAY_OPTIONS = [
+  { days: 0, label: 'No return' },
+  { days: 7, label: '7 days' },
+  { days: 10, label: '10 days' },
+  { days: 15, label: '15 days' },
+  { days: 30, label: '30 days' },
 ] as const;
 
 const FALLBACK_CATEGORIES: DropdownOption[] = [
@@ -69,6 +81,28 @@ const MAX_IMAGES = 3;
 function isBatteryCategoryLabel(label: string): boolean {
   const lower = label.trim().toLowerCase();
   return lower.includes('batter');
+}
+
+/** First missing required detail for a helmet / riding gear listing, or null when complete. */
+function validateSpecForm(
+  spec: IProductKindSpec,
+  gearType: string,
+  attributes: SpecAttributes,
+  sizeStock: ISizeStock[],
+): string | null {
+  if (spec.gearTypes?.length && !gearType) return `Please choose the type of ${spec.label.toLowerCase()}.`;
+  for (const field of specFieldsFor(spec, gearType)) {
+    const v = attributes[field.key];
+    if (field.required && (v === undefined || v === '' || (Array.isArray(v) && v.length === 0))) {
+      return `Please fill in: ${field.label}.`;
+    }
+  }
+  if (spec.kind === 'helmet') {
+    const certs = Array.isArray(attributes.certifications) ? attributes.certifications : [];
+    if (!certs.includes('ISI/BIS')) return 'Helmets must be ISI/BIS certified to be listed.';
+  }
+  if (sizeStock.length === 0) return 'Tick at least one size and enter its stock.';
+  return null;
 }
 
 export function ProductFormScreen({ route, navigation }: Props) {
@@ -110,6 +144,10 @@ export function ProductFormScreen({ route, navigation }: Props) {
   const [emissionStandard, setEmissionStandard] = useState<'BS4' | 'BS6' | 'Other' | ''>('');
   const [fitsYear, setFitsYear] = useState('');
   const [returnPolicy, setReturnPolicy] = useState('');
+  // null = dealer hasn't chosen yet (older products); 0 = no return.
+  const [returnDays, setReturnDays] = useState<number | null>(null);
+  const [deliveryChargeType, setDeliveryChargeType] = useState<'free' | 'paid' | null>(null);
+  const [deliveryCharge, setDeliveryCharge] = useState('');
   const [deliveryDays, setDeliveryDays] = useState<number | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
@@ -118,6 +156,12 @@ export function ProductFormScreen({ route, navigation }: Props) {
   const [specifications, setSpecifications] = useState<Record<string, string>>({});
 
   const [productBrands, setProductBrands] = useState<DropdownOption[]>([]);
+  // Helmet / riding gear details
+  const [specs, setSpecs] = useState<IProductKindSpec[]>([]);
+  const [gearType, setGearType] = useState('');
+  const [specAttributes, setSpecAttributes] = useState<SpecAttributes>({});
+  const [sizeStock, setSizeStock] = useState<ISizeStock[]>([]);
+  const [colorOptions, setColorOptions] = useState<string[]>([]);
   const [categories, setCategories] = useState<DropdownOption[]>(FALLBACK_CATEGORIES);
   const [batteryTypes, setBatteryTypes] = useState<DropdownOption[]>([]);
   const [vehicleBrands, setVehicleBrands] = useState<DropdownOption[]>([]);
@@ -132,6 +176,38 @@ export function ProductFormScreen({ route, navigation }: Props) {
     [categoryLabel, categoryValue],
   );
   const showCompatibleFields = isSparePart && (vehicleType === 'Car' || vehicleType === 'Bike');
+
+  // Category decides whether the product uses helmet / riding gear details.
+  const selectedCategory = useMemo(
+    () => categories.find((c) => c.value === categoryValue || c.label === categoryValue || c.label === categoryLabel),
+    [categories, categoryValue, categoryLabel],
+  );
+  const kindSpec = useMemo(
+    () => findSpec(specs, selectedCategory?.productKind),
+    [specs, selectedCategory?.productKind],
+  );
+  const sizedTotalStock = sizeStock.reduce((sum, s) => sum + (s.stock || 0), 0);
+
+  // Brand list for this kind of product (helmet brands for helmets, etc.).
+  const brandOptions = useMemo(() => {
+    const group = kindSpec?.brandGroup ?? 'general';
+    return productBrands.filter((b) => {
+      const groups = b.groups?.length ? b.groups : ['general'];
+      return groups.includes(group);
+    });
+  }, [productBrands, kindSpec?.brandGroup]);
+
+  useEffect(() => {
+    void getProductSpecs().then(setSpecs);
+  }, []);
+
+  // Helmets and riding gear are bike products with no vehicle compatibility section.
+  useEffect(() => {
+    if (kindSpec) {
+      setVehicleType('Bike');
+      setIsSparePart(false);
+    }
+  }, [kindSpec]);
 
   useEffect(() => {
     let cancelled = false;
@@ -223,6 +299,10 @@ export function ProductFormScreen({ route, navigation }: Props) {
           setSku(product.tags?.[0] || '');
           setTags(product.tags?.slice(1) ?? []);
           setStock(String(product.stock));
+          setGearType(product.gearType || '');
+          setSpecAttributes(product.attributes ?? {});
+          setSizeStock(product.sizeStock ?? []);
+          setColorOptions(product.colors ?? []);
           setDescription(product.description || '');
           setImages(product.images?.length ? product.images : []);
           setVehicleType(
@@ -243,6 +323,19 @@ export function ProductFormScreen({ route, navigation }: Props) {
           setEmissionStandard((product.emissionStandard as any) || '');
           setFitsYear(product.fitsYear || '');
           setReturnPolicy(product.returnPolicy || '');
+          if (product.returnable === false) {
+            setReturnDays(0);
+          } else if (product.returnable === true) {
+            setReturnDays(product.returnDays ?? null);
+          }
+          if (product.deliveryChargeType) {
+            setDeliveryChargeType(product.deliveryChargeType);
+            setDeliveryCharge(
+              product.deliveryChargeType === 'paid' && product.deliveryCharge != null
+                ? String(product.deliveryCharge)
+                : '',
+            );
+          }
           if (product.deliveryTimeMinutes && product.deliveryTimeMinutes > 0) {
             const days = Math.round(product.deliveryTimeMinutes / (24 * 60));
             const match = DELIVERY_DAY_OPTIONS.find((o) => o.days === days);
@@ -299,7 +392,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
   const dropdownOptions = useMemo((): DropdownOption[] => {
     switch (dropdownField) {
       case 'brand':
-        return productBrands;
+        return brandOptions;
       case 'category':
         return categories;
       case 'batteryType':
@@ -311,7 +404,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
       default:
         return [];
     }
-  }, [dropdownField, productBrands, categories, batteryTypes, vehicleBrands, vehicleModels]);
+  }, [dropdownField, brandOptions, categories, batteryTypes, vehicleBrands, vehicleModels]);
 
   const filteredDropdownOptions = useMemo(() => {
     const query = dropdownSearch.trim().toLowerCase();
@@ -371,6 +464,13 @@ export function ProductFormScreen({ route, navigation }: Props) {
         setBrand(option.label);
         break;
       case 'category':
+        if (option.productKind !== selectedCategory?.productKind) {
+          // Different kind of product: its details and sizes don't carry over.
+          setGearType('');
+          setSpecAttributes({});
+          setSizeStock([]);
+          setColorOptions([]);
+        }
         setCategoryValue(option.value);
         setCategoryLabel(option.label);
         break;
@@ -442,8 +542,27 @@ export function ProductFormScreen({ route, navigation }: Props) {
       Alert.alert('Invalid Price', 'Price must be greater than 0.');
       return;
     }
-    if (!Number.isFinite(stockNum) || stockNum < 0) {
+    if (kindSpec) {
+      const missing = validateSpecForm(kindSpec, gearType, specAttributes, sizeStock);
+      if (missing) {
+        Alert.alert('Missing Details', missing);
+        return;
+      }
+    } else if (!Number.isFinite(stockNum) || stockNum < 0) {
       Alert.alert('Invalid Stock', 'Stock must be 0 or greater.');
+      return;
+    }
+    if (deliveryChargeType === null) {
+      Alert.alert('Missing Fields', 'Please choose Free delivery or set a delivery charge.');
+      return;
+    }
+    const parsedDeliveryCharge = parseFloat(deliveryCharge);
+    if (deliveryChargeType === 'paid' && !(parsedDeliveryCharge > 0)) {
+      Alert.alert('Invalid Delivery Charge', 'Enter a delivery charge greater than 0.');
+      return;
+    }
+    if (returnDays === null) {
+      Alert.alert('Missing Fields', 'Please choose a return option (or "No return").');
       return;
     }
     if (isBatteryCategory) {
@@ -477,7 +596,15 @@ export function ProductFormScreen({ route, navigation }: Props) {
         category: categoryValue,
         price: parsedPrice,
         originalPrice: parsedMrp,
-        stock: stockNum,
+        stock: kindSpec ? sizedTotalStock : stockNum,
+        ...(kindSpec
+          ? {
+              gearType: gearType || undefined,
+              attributes: specAttributes,
+              sizeStock,
+              colors: colorOptions,
+            }
+          : {}),
         description: trimmedDescription,
         images: payloadImages,
         vehicleType: vehicleType as 'Car' | 'Bike',
@@ -485,6 +612,10 @@ export function ProductFormScreen({ route, navigation }: Props) {
         tags: finalTags.length ? finalTags : undefined,
         specifications: Object.keys(specifications).length ? specifications : undefined,
         returnPolicy: returnPolicy.trim() || undefined,
+        returnable: returnDays > 0,
+        returnDays: returnDays > 0 ? returnDays : undefined,
+        deliveryChargeType,
+        deliveryCharge: deliveryChargeType === 'paid' ? parsedDeliveryCharge : 0,
         deliveryTimeMinutes:
           deliveryDays != null ? deliveryDays * 24 * 60 : undefined,
         ...(isBatteryCategory
@@ -713,7 +844,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
               />
             </View>
 
-            {productBrands.length > 0
+            {brandOptions.length > 0
               ? renderSelectRow('Brand', brand, 'Select brand', () => openDropdown('brand'), 'shield', true)
               : (
                 <View style={styles.inputWrapper}>
@@ -744,6 +875,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
               true,
             )}
 
+            {!kindSpec ? (
             <View style={styles.inputWrapper}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Vehicle Type *</Text>
               <View style={styles.chipRow}>
@@ -778,6 +910,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
                 ))}
               </View>
             </View>
+            ) : null}
 
             <View style={styles.inputWrapper}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>SKU / Part No.</Text>
@@ -856,6 +989,11 @@ export function ProductFormScreen({ route, navigation }: Props) {
                 />
               </View>
             </View>
+            {kindSpec ? (
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                Stock is set per size below — total {sizedTotalStock} units.
+              </Text>
+            ) : (
             <View style={styles.inputWrapper}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Stock Quantity *</Text>
               <TextInput
@@ -870,9 +1008,36 @@ export function ProductFormScreen({ route, navigation }: Props) {
                 onChangeText={setStock}
               />
             </View>
+            )}
           </View>
 
+          {/* Helmet / riding gear details */}
+          {kindSpec ? (
+            <View style={blockStyle}>
+              <View style={styles.sectionHeader}>
+                <View style={[styles.sectionNumberBadge, { backgroundColor: '#F59E0B' }]}>
+                  <Feather name="shield" size={12} color="#fff" />
+                </View>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                  {kindSpec.label} details
+                </Text>
+              </View>
+              <ProductSpecFields
+                spec={kindSpec}
+                gearType={gearType}
+                onGearTypeChange={setGearType}
+                attributes={specAttributes}
+                onAttributesChange={setSpecAttributes}
+                sizeStock={sizeStock}
+                onSizeStockChange={setSizeStock}
+                colors={colorOptions}
+                onColorsChange={setColorOptions}
+              />
+            </View>
+          ) : null}
+
           {/* 4. Spare part / Battery */}
+          {!kindSpec ? (
           <View style={blockStyle}>
             <View style={styles.sectionHeader}>
               <View style={[styles.sectionNumberBadge, { backgroundColor: '#F59E0B' }]}>
@@ -1055,6 +1220,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
               </>
             ) : null}
           </View>
+          ) : null}
 
           {/* 5. Specs, tags, return policy */}
           <View style={blockStyle}>
@@ -1206,13 +1372,92 @@ export function ProductFormScreen({ route, navigation }: Props) {
             </View>
 
             <View style={styles.inputWrapper}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Return Policy</Text>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                Delivery charge *
+              </Text>
+              <View style={styles.chipRow}>
+                {(['free', 'paid'] as const).map((type) => {
+                  const selected = deliveryChargeType === type;
+                  return (
+                    <Pressable
+                      key={type}
+                      onPress={() => {
+                        lightHaptic();
+                        setDeliveryChargeType(type);
+                      }}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: selected ? '#E60012' : colors.card,
+                          borderColor: selected ? '#E60012' : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.chipText, { color: selected ? '#fff' : colors.textSecondary }]}
+                      >
+                        {type === 'free' ? 'Free delivery' : 'Charge for delivery'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {deliveryChargeType === 'paid' ? (
+                <TextInput
+                  style={[
+                    styles.input,
+                    { backgroundColor: colors.card, borderColor: colors.border, color: colors.textPrimary },
+                  ]}
+                  placeholder="Delivery charge in ₹ (e.g. 49)"
+                  placeholderTextColor={colors.textTertiary}
+                  keyboardType="numeric"
+                  value={deliveryCharge}
+                  onChangeText={(t) => setDeliveryCharge(t.replace(/[^0-9.]/g, ''))}
+                />
+              ) : null}
+            </View>
+
+            <View style={styles.inputWrapper}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Returns *</Text>
+              <View style={styles.chipRow}>
+                {RETURN_DAY_OPTIONS.map((opt) => {
+                  const selected = returnDays === opt.days;
+                  return (
+                    <Pressable
+                      key={opt.days}
+                      onPress={() => {
+                        lightHaptic();
+                        setReturnDays(opt.days);
+                      }}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: selected ? '#E60012' : colors.card,
+                          borderColor: selected ? '#E60012' : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.chipText, { color: selected ? '#fff' : colors.textSecondary }]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.inputWrapper}>
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                Return notes (optional)
+              </Text>
               <TextInput
                 style={[
                   styles.inputMultiline,
                   { backgroundColor: colors.card, borderColor: colors.border, color: colors.textPrimary },
                 ]}
-                placeholder="e.g. 7-day return on unused items"
+                placeholder="e.g. Only unused items in original packing"
                 placeholderTextColor={colors.textTertiary}
                 value={returnPolicy}
                 onChangeText={setReturnPolicy}

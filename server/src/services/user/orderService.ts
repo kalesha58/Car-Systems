@@ -1,4 +1,7 @@
 import { Order, IOrderDocument, OrderStatus, TimelineActor, ILocation } from '../../models/Order';
+import { adjustStock, assertSizeChosen, availableStock } from '../../utils/productStock';
+import { claimCouponUse, validateCouponForOrder } from './couponService';
+import { resolveDeliveryCharge } from '../../utils/productPolicies';
 import { OrderStatusLog } from '../../models/OrderStatusLog';
 import { ReturnRequest } from '../../models/ReturnRequest';
 import { SignUp } from '../../models/SignUp';
@@ -191,6 +194,8 @@ export interface IUserOrder {
   dealerId?: string;
   items: any[];
   subtotal: number;
+  couponCode?: string;
+  couponDiscount?: number;
   tax: number;
   shipping: number;
   totalAmount: number;
@@ -217,6 +222,7 @@ export interface ICreateUserOrderRequest {
   items: Array<{
     productId: string;
     name: string;
+    size?: string;
     quantity: number;
     price: number;
     total: number;
@@ -231,6 +237,8 @@ export interface ICreateUserOrderRequest {
   paymentMethod: 'credit_card' | 'debit_card' | 'upi' | 'cash_on_delivery';
   dealerId?: string;
   deliveryLocation?: ILocation;
+  /** Coupon code chosen in the cart; validated and applied here. */
+  couponCode?: string;
 }
 
 export interface IGetUserOrdersRequest {
@@ -270,6 +278,8 @@ const orderToUserOrder = (orderDoc: IOrderDocument): IUserOrder => {
     dealerId: orderDoc.dealerId,
     items: orderDoc.items,
     subtotal: orderDoc.subtotal,
+    couponCode: orderDoc.couponCode,
+    couponDiscount: orderDoc.couponDiscount ?? 0,
     tax: orderDoc.tax,
     shipping: orderDoc.shipping,
     totalAmount: orderDoc.totalAmount,
@@ -364,6 +374,10 @@ export const createUserOrder = async (
 
     // Validate items and check stock
     const { Product } = await import('../../models/Product');
+    // Delivery is set per product by the dealer (free, or a fixed charge per product line).
+    // Products with no setting yet fall back to the platform shipping cost, charged once.
+    let productDeliveryTotal = 0;
+    let hasUnconfiguredDelivery = false;
     for (const item of data.items) {
       if (!item.productId || !item.quantity || item.quantity <= 0) {
         throw new AppError('Invalid item data', 400);
@@ -374,19 +388,40 @@ export const createUserOrder = async (
         throw new NotFoundError(`Product not found: ${item.productId}`);
       }
 
+      // Use the current price from the product record; never trust a price sent by the app.
+      item.price = product.price;
+      item.total = product.price * item.quantity;
+      item.name = product.name;
+
+      const delivery = resolveDeliveryCharge(product);
+      if (delivery.configured) {
+        productDeliveryTotal += delivery.charge;
+      } else {
+        hasUnconfiguredDelivery = true;
+      }
+
+      // Helmets / riding gear are bought in a specific size.
+      assertSizeChosen(product, item.size);
+
       // Check stock availability (for UPI, we'll reserve stock; for COD, we check but don't reserve yet)
-      if (data.paymentMethod === 'upi' && product.stock !== undefined && product.stock < item.quantity) {
+      const available = availableStock(product, item.size);
+      if (data.paymentMethod === 'upi' && available < item.quantity) {
         throw new AppError(
-          `Insufficient stock for ${product.name}. Available: ${product.stock}, Requested: ${item.quantity}`,
+          `Insufficient stock for ${product.name}${item.size ? ` (size ${item.size})` : ''}. Available: ${available}, Requested: ${item.quantity}`,
           400,
         );
       }
     }
 
     const subtotal = data.items.reduce((sum, item) => sum + item.total, 0);
-    const tax = (subtotal * settings.taxRate) / 100;
-    const shipping = settings.shippingCost;
-    const totalAmount = subtotal + tax + shipping;
+    const coupon = data.couponCode?.trim()
+      ? await validateCouponForOrder(data.couponCode, subtotal)
+      : null;
+    const couponDiscount = coupon?.discount ?? 0;
+    const taxable = subtotal - couponDiscount;
+    const tax = (taxable * settings.taxRate) / 100;
+    const shipping = productDeliveryTotal + (hasUnconfiguredDelivery ? settings.shippingCost : 0);
+    const totalAmount = taxable + tax + shipping;
 
     // Validate total amount
     if (totalAmount <= 0) {
@@ -399,6 +434,8 @@ export const createUserOrder = async (
       dealerId: data.dealerId,
       items: data.items,
       subtotal,
+      couponCode: coupon?.code,
+      couponDiscount,
       tax,
       shipping,
       totalAmount,
@@ -418,6 +455,10 @@ export const createUserOrder = async (
         },
       ],
     });
+
+    if (coupon && !(await claimCouponUse(coupon.code))) {
+      throw new AppError('This coupon has reached its usage limit', 400);
+    }
 
     await order.save();
 
@@ -451,26 +492,28 @@ export const createUserOrder = async (
         // Reserve stock for UPI orders (will be restored if payment fails)
         try {
           const { Product } = await import('../../models/Product');
+          const reserved: typeof order.items = [];
           for (const item of order.items) {
             const product = await Product.findById(item.productId);
-            if (product && product.stock !== undefined) {
-              product.stock = (product.stock || 0) - item.quantity;
-              if (product.stock < 0) {
-                // Rollback previous stock updates
-                for (const prevItem of order.items) {
-                  const prevProduct = await Product.findById(prevItem.productId);
-                  if (prevProduct && String(prevProduct._id) !== String(product._id)) {
-                    prevProduct.stock = (prevProduct.stock || 0) + prevItem.quantity;
-                    await prevProduct.save();
-                  }
+            if (!product || product.stock === undefined) continue;
+            const available = availableStock(product, item.size);
+            if (available < item.quantity) {
+              // Roll back what was already reserved for this order
+              for (const prevItem of reserved) {
+                const prevProduct = await Product.findById(prevItem.productId);
+                if (prevProduct) {
+                  adjustStock(prevProduct, prevItem.quantity, prevItem.size);
+                  await prevProduct.save();
                 }
-                throw new AppError(
-                  `Insufficient stock for ${product.name}. Available: ${(product.stock || 0) + item.quantity}, Requested: ${item.quantity}`,
-                  400,
-                );
               }
-              await product.save();
+              throw new AppError(
+                `Insufficient stock for ${product.name}${item.size ? ` (size ${item.size})` : ''}. Available: ${available}, Requested: ${item.quantity}`,
+                400,
+              );
             }
+            adjustStock(product, -item.quantity, item.size);
+            await product.save();
+            reserved.push(item);
           }
         } catch (stockError: any) {
           logger.error('Error reserving stock for UPI order:', stockError);
@@ -577,7 +620,7 @@ export const createUserOrder = async (
           for (const item of order.items) {
             const product = await Product.findById(item.productId);
             if (product) {
-              product.stock = (product.stock || 0) + item.quantity;
+              adjustStock(product, item.quantity, item.size);
               await product.save();
               logger.info(`Stock restored for product: ${item.productId}`, {
                 quantity: item.quantity,

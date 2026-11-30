@@ -26,6 +26,8 @@ export type TimelineActor = 'user' | 'dealer' | 'admin' | 'system';
 export interface IOrderItem {
   productId: string;
   name: string;
+  /** Chosen size for helmets / riding gear. */
+  size?: string;
   quantity: number;
   price: number;
   total: number;
@@ -84,6 +86,9 @@ export interface IOrderDocument extends Document {
   dealerId?: string;
   items: IOrderItem[];
   subtotal: number;
+  /** Coupon applied at checkout, checked on the server. */
+  couponCode?: string;
+  couponDiscount?: number;
   tax: number;
   shipping: number;
   codCharge: number;
@@ -112,6 +117,7 @@ const orderItemSchema = new Schema<IOrderItem>(
   {
     productId: { type: String, required: true },
     name: { type: String, required: true },
+    size: { type: String, trim: true },
     quantity: { type: Number, required: true, min: 1 },
     price: { type: Number, required: true, min: 0 },
     total: { type: Number, required: true, min: 0 },
@@ -215,6 +221,8 @@ const orderSchema = new Schema<IOrderDocument>(
       required: true,
       min: 0,
     },
+    couponCode: { type: String, trim: true, uppercase: true },
+    couponDiscount: { type: Number, min: 0, default: 0 },
     tax: {
       type: Number,
       required: true,

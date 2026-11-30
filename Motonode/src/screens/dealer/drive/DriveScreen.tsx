@@ -8,7 +8,6 @@ import {
   StyleSheet,
   Text,
   View,
-  Image,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -23,6 +22,7 @@ import { getDealerTestDrives, updateTestDriveStatus } from '@services/testDrive.
 import type { ITestDrive, TestDriveStatus } from '../../../types/testDrive';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import type { DealerStackParamList } from '@navigation/DealerNavigator';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 const STATUS_CONFIG: Record<TestDriveStatus, { color: string; label: string }> = {
   pending: { color: '#F59E0B', label: 'Pending' },
@@ -180,9 +180,7 @@ export function DriveScreen() {
           renderItem={({ item }) => {
             const st = STATUS_CONFIG[item.status] ?? { color: colors.textSecondary, label: item.status };
             const headerIconInfo = getHeaderIcon(item.status);
-            const vehicleImage =
-              item.vehicleImage ??
-              'https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=300&auto=format&fit=crop&q=80';
+            const vehicleImage = item.vehicleImage;
             const vehicleLabel = item.vehicleLabel ?? 'Vehicle';
             const dateLabel = item.preferredDate
               ? new Date(item.preferredDate).toLocaleDateString('en-IN', {
@@ -237,7 +235,7 @@ export function DriveScreen() {
                       <Text style={[styles.metaText, { color: colors.textSecondary }]}>{item.preferredTime}</Text>
                     </View>
                   </View>
-                  <Image source={{ uri: vehicleImage }} style={styles.vehicleThumbnail} resizeMode="contain" />
+                  <ImageWithPlaceholder uri={vehicleImage} style={styles.vehicleThumbnail} icon="truck" resizeMode="contain" />
                 </View>
 
                 {item.notes && (

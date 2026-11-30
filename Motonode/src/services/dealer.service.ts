@@ -8,10 +8,11 @@ import type {
   IGetDealersRequest,
 } from '../types/dealer';
 import type { IProduct, IProductsResponse } from '../types/product';
-import type { IService, IServicesResponse } from '../types/service';
+import type { IService, IServiceSlot, IServicesResponse } from '../types/service';
 import type { IDealerVehicle, IVehiclesResponse } from '../types/vehicle';
 import { parseDealerResponse } from '../types/dealer';
 import { api } from './api';
+import type { ISizeStock, SpecAttributes } from '../types/productSpec';
 
 export type { IBusinessRegistration, IDealer };
 export { parseDealerResponse };
@@ -182,6 +183,14 @@ export interface ICreateDealerProductRequest {
   description?: string;
   specifications?: Record<string, unknown>;
   returnPolicy?: string;
+  returnable?: boolean;
+  returnDays?: number;
+  deliveryChargeType?: 'free' | 'paid';
+  deliveryCharge?: number;
+  gearType?: string;
+  attributes?: SpecAttributes;
+  sizeStock?: ISizeStock[];
+  colors?: string[];
   tags?: string[];
   originalPrice?: number;
   discountPercentage?: number;
@@ -204,6 +213,14 @@ export interface IUpdateDealerProductRequest {
   description?: string;
   specifications?: Record<string, unknown>;
   returnPolicy?: string;
+  returnable?: boolean;
+  returnDays?: number;
+  deliveryChargeType?: 'free' | 'paid';
+  deliveryCharge?: number;
+  gearType?: string;
+  attributes?: SpecAttributes;
+  sizeStock?: ISizeStock[];
+  colors?: string[];
   tags?: string[];
   status?: string;
   originalPrice?: number;
@@ -339,8 +356,10 @@ export interface ICreateDealerServiceRequest {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
-  slotDurationMinutes?: number;
+  slotDurationMinutes?: number | null;
+  maxBookingsPerSlot?: number;
   slotBookingEnabled?: boolean;
   serviceCoverageAreas?: string;
   travelFeeEnabled?: boolean;
@@ -365,8 +384,10 @@ export interface IUpdateDealerServiceRequest {
   vehicleBrandId?: string | null;
   vehicleModelId?: string | null;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
-  slotDurationMinutes?: number;
+  slotDurationMinutes?: number | null;
+  maxBookingsPerSlot?: number;
   slotBookingEnabled?: boolean;
   serviceCoverageAreas?: string;
   travelFeeEnabled?: boolean;
@@ -397,4 +418,26 @@ export async function updateDealerService(
 
 export async function deleteDealerService(serviceId: string): Promise<void> {
   await api.delete(`/dealer/services/${serviceId}`);
+}
+
+/** Slots for one day. The server creates them from the dealer's working hours if they don't exist yet. */
+export async function getDealerServiceSlots(serviceId: string, date: string): Promise<IServiceSlot[]> {
+  const response = await api.get<{ success: boolean; Response: { slots: IServiceSlot[] } }>(
+    `/dealer/services/${serviceId}/slots`,
+    { params: { date } },
+  );
+  return response.data.Response?.slots ?? [];
+}
+
+/** Block / unblock a slot, or change how many customers it takes. */
+export async function updateDealerServiceSlot(
+  serviceId: string,
+  slotId: string,
+  updates: { blocked?: boolean; maxBookings?: number },
+): Promise<IServiceSlot> {
+  const response = await api.patch<{ success: boolean; Response: IServiceSlot }>(
+    `/dealer/services/${serviceId}/slots/${slotId}`,
+    updates,
+  );
+  return response.data.Response;
 }

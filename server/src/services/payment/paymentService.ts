@@ -1,4 +1,5 @@
 import { Order, IOrderDocument, OrderStatus } from '../../models/Order';
+import { adjustStock } from '../../utils/productStock';
 import { Payment, IPaymentDocument } from '../../models/Payment';
 import { WebhookEvent } from '../../models/WebhookEvent';
 import { BusinessRegistration } from '../../models/BusinessRegistration';
@@ -431,10 +432,7 @@ const handlePaymentFailure = async (webhookData: any): Promise<void> => {
     for (const item of order.items) {
       const product = await Product.findById(item.productId);
       if (product) {
-        product.stock += item.quantity;
-        if (product.status === 'out_of_stock' && product.stock > 0) {
-          product.status = 'active';
-        }
+        adjustStock(product, item.quantity, item.size);
         await product.save();
       }
     }

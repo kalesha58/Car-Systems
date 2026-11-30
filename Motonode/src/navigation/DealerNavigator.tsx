@@ -14,6 +14,8 @@ import { RegistrationScreen } from '@screens/dealer/registration/RegistrationScr
 import { BankDetailsScreen } from '@screens/dealer/settings/BankDetailsScreen';
 import { GSTInfoScreen } from '@screens/dealer/settings/GSTInfoScreen';
 import { NotificationSettingsScreen } from '@screens/dealer/settings/NotificationSettingsScreen';
+import { NotificationsScreen } from '@screens/shared/NotificationsScreen';
+import { ManageSlotsScreen } from '@screens/dealer/inventory/ManageSlotsScreen';
 import { DealerBookingDetailScreen } from '@screens/dealer/bookings/DealerBookingDetailScreen';
 import { DealerServiceBookingsScreen } from '@screens/dealer/bookings/DealerServiceBookingsScreen';
 import { DealerOrderDetailScreen } from '@screens/dealer/orders/DealerOrderDetailScreen';
@@ -48,6 +50,8 @@ export type DealerStackParamList = {
   [DealerStackRoutes.GSTInfo]: undefined;
   [DealerStackRoutes.UPIAccounts]: undefined;
   [DealerStackRoutes.NotificationSettings]: undefined;
+  [DealerStackRoutes.DealerNotifications]: undefined;
+  [DealerStackRoutes.ManageSlots]: { serviceId: string; serviceName?: string };
   [DealerStackRoutes.ServiceBookings]: undefined;
   [DealerStackRoutes.DealerBookingDetail]: {
     bookingId: string;
@@ -127,6 +131,8 @@ export function DealerNavigator() {
       <Stack.Screen name={DealerStackRoutes.GSTInfo} component={GSTInfoScreen} />
       <Stack.Screen name={DealerStackRoutes.UPIAccounts} component={UPIAccountsScreen} />
       <Stack.Screen name={DealerStackRoutes.NotificationSettings} component={NotificationSettingsScreen} />
+      <Stack.Screen name={DealerStackRoutes.DealerNotifications} component={NotificationsScreen} />
+      <Stack.Screen name={DealerStackRoutes.ManageSlots} component={ManageSlotsScreen} />
       <Stack.Screen name={DealerStackRoutes.ServiceBookings} component={DealerServiceBookingsScreen} />
       <Stack.Screen name={DealerStackRoutes.DealerBookingDetail} component={DealerBookingDetailScreen} />
       <Stack.Screen name={DealerStackRoutes.DealerOrderDetail} component={DealerOrderDetailScreen} />

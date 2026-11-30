@@ -1,7 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,7 +17,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import { ChromeHeader } from '@components/common';
 
 import { CustomerStackRoutes } from '@constants/routes';
-import { useAuth, useCart } from '@context/index';
+import { useAuth, useCart, cartLineKey } from '@context/index';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { useColors } from '@hooks/useColors';
 import { lightHaptic, successHaptic } from '@utils/haptics';
@@ -29,6 +28,10 @@ import { computeCartPricing, type AppliedCoupon } from '@utils/cartPricing';
 import { useFocusEffect } from '@react-navigation/native';
 import { getSavedAddresses } from '@services/address.service';
 import type { IAddress } from '@app-types/address';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
+import type { ColorPalette } from '@theme/colors';
+import { formatDeliveryCharge, formatDeliveryTime } from '@utils/productDelivery';
+import { getAvailableCoupons, toAppliedCoupon, type IAvailableCoupon } from '@services/coupon.service';
 
 export const DEFAULT_SHIPPING_ADDRESS = {
   street: '45, 2nd Cross, Koramangala 3 Block',
@@ -40,13 +43,11 @@ export const DEFAULT_SHIPPING_ADDRESS = {
 
 type Props = NativeStackScreenProps<CustomerStackParamList, typeof CustomerStackRoutes.Checkout>;
 
-const CHECKOUT_COUPONS: NonNullable<AppliedCoupon>[] = [
-  { code: 'HUB10', type: 'percentage', value: 10 },
-  { code: 'MOTONEW', type: 'fixed', value: 200 },
-];
 
 // ── Step Progress Bar ────────────────────────────────────────────────────────
 function StepBar({ current }: { current: 1 | 2 | 3 }) {
+  const colors = useColors();
+  const stepStyles = useMemo(() => makeStepStyles(colors), [colors]);
   const steps = [
     { num: 1, label: 'Address' },
     { num: 2, label: 'Payment' },
@@ -82,27 +83,29 @@ function StepBar({ current }: { current: 1 | 2 | 3 }) {
   );
 }
 
-const stepStyles = StyleSheet.create({
+const makeStepStyles = (colors: ColorPalette) =>
+  StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16 },
   item: { alignItems: 'center', gap: 4 },
   circle: {
     width: 28, height: 28, borderRadius: 14, borderWidth: 2,
-    borderColor: '#CBD5E1', backgroundColor: '#fff',
+    borderColor: colors.border, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center',
   },
   circleDone: { backgroundColor: '#E60012', borderColor: '#E60012' },
   circleActive: { borderColor: '#E60012' },
-  num: { fontSize: 11, fontFamily: 'Inter_700Bold', color: '#94A3B8' },
+  num: { fontSize: 11, fontFamily: 'Inter_700Bold', color: colors.textTertiary },
   numActive: { color: '#E60012' },
-  label: { fontSize: 10, fontFamily: 'Inter_500Medium', color: '#94A3B8' },
+  label: { fontSize: 10, fontFamily: 'Inter_500Medium', color: colors.textTertiary },
   labelActive: { color: '#E60012', fontFamily: 'Inter_700Bold' },
-  line: { flex: 1, height: 2, backgroundColor: '#E2E8F0', marginBottom: 14, marginHorizontal: 4 },
+  line: { flex: 1, height: 2, backgroundColor: colors.border, marginBottom: 14, marginHorizontal: 4 },
   lineDone: { backgroundColor: '#E60012' },
 });
 
 // ── Main Screen ──────────────────────────────────────────────────────────────
 export function CheckoutScreen({ navigation, route }: Props) {
   const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
   const { items } = useCart();
@@ -112,6 +115,7 @@ export function CheckoutScreen({ navigation, route }: Props) {
   const [addresses, setAddresses] = useState<IAddress[]>([]);
   const [selectedAddress, setSelectedAddress] = useState<IAddress | null>(null);
   const [isAddressModalVisible, setIsAddressModalVisible] = useState(false);
+  const [availableCoupons, setAvailableCoupons] = useState<IAvailableCoupon[]>([]);
 
   const pricing = computeCartPricing(items, appliedCoupon);
   const { payable: orderTotal, amountSaved, couponDiscount } = pricing;
@@ -140,6 +144,28 @@ export function CheckoutScreen({ navigation, route }: Props) {
   );
 
   useEffect(() => {
+    if (isGuestUser(user)) return;
+    let cancelled = false;
+    void getAvailableCoupons().then((list) => {
+      if (!cancelled) setAvailableCoupons(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  // The coupon that saves the most on this cart, if any applies.
+  const bestCoupon = useMemo(() => {
+    let best: { coupon: NonNullable<AppliedCoupon>; saving: number } | null = null;
+    for (const c of availableCoupons) {
+      const applied = toAppliedCoupon(c);
+      const saving = computeCartPricing(items, applied).couponDiscount;
+      if (saving > 0 && (!best || saving > best.saving)) best = { coupon: applied, saving };
+    }
+    return best;
+  }, [availableCoupons, items]);
+
+  useEffect(() => {
     if (route.params?.coupon !== undefined) {
       setAppliedCoupon(route.params.coupon);
     }
@@ -151,13 +177,11 @@ export function CheckoutScreen({ navigation, route }: Props) {
       setAppliedCoupon(null);
       return;
     }
-    const defaultCoupon = CHECKOUT_COUPONS[0];
-    const preview = computeCartPricing(items, defaultCoupon);
-    if (preview.couponDiscount <= 0) {
-      Alert.alert('Coupon', 'This coupon cannot be applied to the current cart.');
+    if (!bestCoupon) {
+      Alert.alert('Coupon', 'No coupon applies to this cart right now.');
       return;
     }
-    setAppliedCoupon(defaultCoupon);
+    setAppliedCoupon(bestCoupon.coupon);
     successHaptic();
   };
 
@@ -229,20 +253,21 @@ export function CheckoutScreen({ navigation, route }: Props) {
               </>
             )}
           </View>
-          <Feather name="chevron-right" size={18} color="#CBD5E1" />
+          <Feather name="chevron-right" size={18} color={colors.textTertiary} />
         </Pressable>
 
         {/* Order Items */}
         <Text style={styles.sectionLabel}>Order Items</Text>
         {items.map((item) => (
-          <View key={getProductId(item.product)} style={[styles.card, { marginBottom: 8, backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Image
-              source={{ uri: item.product.images?.[0] || 'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=120&auto=format&fit=crop&q=80' }}
-              style={styles.serviceThumb}
-            />
+          <View key={cartLineKey(item)} style={[styles.card, { marginBottom: 8, backgroundColor: colors.card, borderColor: colors.border }]}>
+            <ImageWithPlaceholder uri={item.product.images?.[0]} style={styles.serviceThumb} icon="package" />
             <View style={{ flex: 1 }}>
               <Text style={styles.serviceName}>{item.product.name}</Text>
-              <Text style={styles.serviceIncludes}>{item.product.brand}</Text>
+              <Text style={styles.serviceIncludes}>
+                {item.product.brand}
+                {item.size ? ` · Size ${item.size}` : ''}
+                {item.color ? ` · ${item.color}` : ''}
+              </Text>
               <Text style={styles.serviceQty}>Qty: {item.quantity}</Text>
             </View>
             <Text style={styles.servicePrice}>
@@ -251,34 +276,32 @@ export function CheckoutScreen({ navigation, route }: Props) {
           </View>
         ))}
 
-        {/* Choose Date & Time */}
-        <Text style={styles.sectionLabel}>Choose Date & Time</Text>
-        <Pressable style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => lightHaptic()}>
-          <View style={[styles.dateIconBox, { backgroundColor: '#EFF6FF' }]}>
-            <Feather name="calendar" size={18} color="#2563EB" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.dateText}>Tomorrow, 15 May 2026</Text>
-            <Text style={styles.timeText}>10:00 AM – 11:00 AM</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color="#CBD5E1" />
-        </Pressable>
-
-        {/* Delivery / Service Location */}
-        <Text style={styles.sectionLabel}>Delivery / Service Location</Text>
-        <Pressable style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => lightHaptic()}>
-          <View style={[styles.dateIconBox, { backgroundColor: 'rgba(230,0,18,0.08)' }]}>
-            <Feather name="home" size={18} color="#E60012" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.addressNameRow}>
-              <Text style={styles.serviceName}>Motonode Auto Hub</Text>
-              <View style={styles.availBadge}><Text style={styles.availBadgeText}>Available</Text></View>
-            </View>
-            <Text style={styles.addressLine}>80 Feet Rd, Koramangala 3 Block,{'\n'}Bengaluru, Karnataka 560034</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color="#CBD5E1" />
-        </Pressable>
+        {/* Delivery details — what each seller actually set for their product */}
+        <Text style={styles.sectionLabel}>Delivery Details</Text>
+        <View style={[styles.deliveryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {items.map((item, idx) => {
+            const time = formatDeliveryTime(item.product.deliveryTimeMinutes);
+            const charge = formatDeliveryCharge(item.product);
+            return (
+              <View
+                key={cartLineKey(item)}
+                style={[styles.deliveryRow, idx > 0 && { borderTopWidth: 1, borderTopColor: colors.border }]}
+              >
+                <Feather name="truck" size={16} color={colors.icon} style={{ marginTop: 2 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.serviceName} numberOfLines={1}>{item.product.name}</Text>
+                  {item.product.dealer?.businessName ? (
+                    <Text style={styles.addressPhone}>Sold by {item.product.dealer.businessName}</Text>
+                  ) : null}
+                  <Text style={styles.timeText}>
+                    {time ?? 'Seller has not set a delivery time'}
+                    {charge ? ` · ${charge}` : ''}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
 
         {/* Coupon */}
         <Pressable style={styles.couponRow} onPress={handleApplyCoupon}>
@@ -297,14 +320,16 @@ export function CheckoutScreen({ navigation, route }: Props) {
               )}
             </>
           ) : (
-            <Text style={styles.couponHint}>Tap to apply HUB10</Text>
+            <Text style={styles.couponHint}>
+              {bestCoupon ? `Tap to apply ${bestCoupon.coupon.code}` : 'No coupons available'}
+            </Text>
           )}
-          <Feather name="chevron-right" size={16} color="#CBD5E1" />
+          <Feather name="chevron-right" size={16} color={colors.textTertiary} />
         </Pressable>
       </ScrollView>
 
       {/* Sticky Bottom */}
-      <View style={[styles.bottomBar, { paddingBottom: bottomPad + 10, borderTopColor: '#E2E8F0' }]}>
+      <View style={[styles.bottomBar, { paddingBottom: bottomPad + 10, borderTopColor: colors.border }]}>
         <View>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
             <Text style={styles.totalAmount}>{formatCurrency(orderTotal)}</Text>
@@ -358,7 +383,7 @@ export function CheckoutScreen({ navigation, route }: Props) {
                       setIsAddressModalVisible(false);
                     }}
                   >
-                    <View style={[styles.addressIconContainer, { backgroundColor: isSelected ? 'rgba(230,0,18,0.08)' : '#F2F2F2' }]}>
+                    <View style={[styles.addressIconContainer, { backgroundColor: isSelected ? 'rgba(230,0,18,0.08)' : colors.muted }]}>
                       <Feather name={iconName} size={16} color={isSelected ? colors.primary : colors.textSecondary} />
                     </View>
                     
@@ -406,58 +431,57 @@ export function CheckoutScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ColorPalette) =>
+  StyleSheet.create({
+  deliveryCard: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, marginBottom: 16 },
+  deliveryRow: { flexDirection: 'row', gap: 10, paddingVertical: 12 },
   header: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16,
     paddingBottom: 14,
   },
   backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   content: { padding: 16, gap: 12 },
-  sectionLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#1E293B', marginTop: 4 },
+  sectionLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', color: colors.textPrimary, marginTop: 4 },
   card: {
     flexDirection: 'row', alignItems: 'flex-start', gap: 12,
-    backgroundColor: '#ffffff', borderRadius: 14, borderWidth: 1,
-    borderColor: '#E2E8F0', padding: 14,
+    backgroundColor: colors.card, borderRadius: 14, borderWidth: 1,
+    borderColor: colors.border, padding: 14,
   },
   addressIconBox: {
     width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(230,0,18,0.08)',
     alignItems: 'center', justifyContent: 'center',
   },
   addressNameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 2 },
-  addressName: { fontSize: 14, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  addressName: { fontSize: 14, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   homeBadge: { backgroundColor: 'rgba(230,0,18,0.08)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
   homeBadgeText: { color: '#E60012', fontSize: 9, fontFamily: 'Inter_700Bold' },
-  addressPhone: { fontSize: 12, color: '#64748B', marginBottom: 4 },
-  addressLine: { fontSize: 12, color: '#475569', lineHeight: 18 },
-  serviceThumb: { width: 64, height: 64, borderRadius: 10, backgroundColor: '#E2E8F0' },
-  serviceName: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#1E293B', marginBottom: 3 },
-  serviceIncludes: { fontSize: 11, color: '#64748B', marginBottom: 4 },
+  addressPhone: { fontSize: 12, color: colors.textSecondary, marginBottom: 4 },
+  addressLine: { fontSize: 12, color: colors.textPrimary, lineHeight: 18 },
+  serviceThumb: { width: 64, height: 64, borderRadius: 10, backgroundColor: colors.border },
+  serviceName: { fontSize: 13, fontFamily: 'Inter_700Bold', color: colors.textPrimary, marginBottom: 3 },
+  serviceIncludes: { fontSize: 11, color: colors.textSecondary, marginBottom: 4 },
   serviceQty: { fontSize: 11, fontFamily: 'Inter_600SemiBold', color: '#E60012' },
-  servicePrice: { fontSize: 14, fontFamily: 'Inter_700Bold', color: '#1E293B' },
-  dateIconBox: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  dateText: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#1E293B' },
-  timeText: { fontSize: 11, color: '#64748B', marginTop: 2 },
-  availBadge: { backgroundColor: '#ECFDF5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
-  availBadgeText: { color: '#10B981', fontSize: 9, fontFamily: 'Inter_700Bold' },
+  servicePrice: { fontSize: 14, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
+  timeText: { fontSize: 11, color: colors.textSecondary, marginTop: 2 },
   couponRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#ffffff', borderRadius: 14, borderWidth: 1,
-    borderColor: '#E2E8F0', paddingHorizontal: 14, paddingVertical: 14,
+    backgroundColor: colors.card, borderRadius: 14, borderWidth: 1,
+    borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 14,
   },
   couponLabel: { fontSize: 13, fontFamily: 'Inter_600SemiBold', color: '#E60012' },
-  couponHint: { fontSize: 11, fontFamily: 'Inter_400Regular', color: '#94A3B8' },
+  couponHint: { fontSize: 11, fontFamily: 'Inter_400Regular', color: colors.textTertiary },
   couponCodeBox: { backgroundColor: 'rgba(230,0,18,0.08)', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6 },
   couponCodeText: { fontSize: 11, fontFamily: 'Inter_700Bold', color: '#E60012' },
   couponSaving: { fontSize: 12, fontFamily: 'Inter_700Bold', color: '#10B981' },
   bottomBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingTop: 14, backgroundColor: '#ffffff',
+    paddingHorizontal: 16, paddingTop: 14, backgroundColor: colors.card,
     borderTopWidth: 1,
   },
-  totalLabel: { fontSize: 11, color: '#64748B', fontFamily: 'Inter_400Regular' },
-  totalAmount: { fontSize: 22, fontFamily: 'Inter_700Bold', color: '#1E293B' },
-  totalOriginal: { fontSize: 14, color: '#94A3B8', textDecorationLine: 'line-through' },
+  totalLabel: { fontSize: 11, color: colors.textSecondary, fontFamily: 'Inter_400Regular' },
+  totalAmount: { fontSize: 22, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
+  totalOriginal: { fontSize: 14, color: colors.textTertiary, textDecorationLine: 'line-through' },
   savingLabel: { fontSize: 11, color: '#10B981', fontFamily: 'Inter_700Bold', marginTop: 1 },
   ctaBtn: {
     backgroundColor: '#E60012', borderRadius: 14,
@@ -503,7 +527,7 @@ const styles = StyleSheet.create({
     padding: 12,
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.card,
   },
   addressIconContainer: {
     width: 36,
@@ -517,7 +541,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
   },
   addressTypeBadge: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.muted,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -525,7 +549,7 @@ const styles = StyleSheet.create({
   addressTypeBadgeText: {
     fontSize: 8,
     fontFamily: 'Inter_700Bold',
-    color: '#64748B',
+    color: colors.textSecondary,
   },
   defaultBadge: {
     backgroundColor: '#DCFCE7',
@@ -551,7 +575,7 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: '#CBD5E1',
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },

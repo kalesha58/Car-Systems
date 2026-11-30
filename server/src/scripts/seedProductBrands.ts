@@ -1,6 +1,6 @@
 import '../config/env';
 import { connectDatabase } from '../config/database';
-import { ProductBrand } from '../models/ProductBrand';
+import { ensureBrandInGroup, ensureRiderCatalog } from '../services/riderCatalogService';
 import { logger } from '../utils/logger';
 
 const DEFAULT_PRODUCT_BRANDS = [
@@ -42,16 +42,10 @@ const DEFAULT_PRODUCT_BRANDS = [
 
 const seedProductBrands = async (): Promise<void> => {
   for (const item of DEFAULT_PRODUCT_BRANDS) {
-    const existing = await ProductBrand.findOne({ name: item.name });
-    if (!existing) {
-      await ProductBrand.create({
-        name: item.name,
-        status: 'active',
-        sortOrder: item.sortOrder,
-      });
-      logger.info(`Seeded product brand: ${item.name}`);
-    }
+    await ensureBrandInGroup(item.name, 'general', item.sortOrder);
   }
+  // Helmets / Riding Gear categories and their brands.
+  await ensureRiderCatalog();
 };
 
 const run = async (): Promise<void> => {

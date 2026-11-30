@@ -56,6 +56,8 @@ import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getProductId, getServiceId, getVehicleId } from '@utils/displayMappers';
 import { filterProducts, filterServices, filterVehicles } from '@utils/marketplaceFilters';
 import { isGuestUser, requireAccount } from '@utils/requireAccount';
+import { getProductSpecs } from '@services/productSpec.service';
+import type { IProductKindSpec } from '../../../types/productSpec';
 
 function formatServiceCategory(category?: string): string {
   const raw = category?.trim();
@@ -95,6 +97,10 @@ export function MarketplaceScreen() {
   const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const { products, loading: productsLoading } = useProducts(50);
+  const [productSpecs, setProductSpecs] = useState<IProductKindSpec[]>([]);
+  useEffect(() => {
+    void getProductSpecs().then(setProductSpecs);
+  }, []);
   const { vehicles, loading: vehiclesLoading } = useDealerVehiclesCatalog(50);
   const { services, loading: servicesLoading } = useServicesCatalog(50);
   const [testDrives, setTestDrives] = useState<ITestDrive[]>([]);
@@ -456,6 +462,8 @@ export function MarketplaceScreen() {
         productFilters={productFilters}
         vehicleFilters={vehicleFilters}
         serviceFilters={serviceFilters}
+        products={products}
+        specs={productSpecs}
         onClose={() => setShowFilterSheet(false)}
         onApply={handleApplyFilters}
       />

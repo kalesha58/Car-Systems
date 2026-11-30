@@ -1,14 +1,13 @@
 import React from 'react';
-import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Feather from 'react-native-vector-icons/Feather';
 
 import { useColors } from '@hooks/useColors';
 import type { StoryFeedEntry } from '../../types/story';
 import { lightHaptic } from '@utils/haptics';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&q=80';
 
 interface CommunityStoriesRowProps {
   stories: StoryFeedEntry[];
@@ -61,14 +60,14 @@ export function CommunityStoriesRow({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
         renderItem={({ item }) => {
-          const avatar = item.userAvatar ?? item.previewMediaUrl ?? DEFAULT_AVATAR;
+          const avatar = item.userAvatar ?? item.previewMediaUrl;
           const label = item.isOwn ? ownLabel : (item.userName ?? 'User');
 
           return (
             <Pressable style={styles.storyItem} onPress={() => lightHaptic()}>
               {item.isOwn ? (
                 <View style={[styles.ownRing, { borderColor: colors.border }]}>
-                  <Image source={{ uri: avatar }} style={styles.avatar} />
+                  <ImageWithPlaceholder uri={avatar} style={styles.avatar} icon="user" />
                   <View
                     style={[
                       styles.addBadge,
@@ -88,7 +87,7 @@ export function CommunityStoriesRow({
                   style={styles.storyRing}
                 >
                   <View style={[styles.storyInner, { backgroundColor: colors.card }]}>
-                    <Image source={{ uri: avatar }} style={styles.avatar} />
+                    <ImageWithPlaceholder uri={avatar} style={styles.avatar} icon="user" />
                   </View>
                 </LinearGradient>
               )}

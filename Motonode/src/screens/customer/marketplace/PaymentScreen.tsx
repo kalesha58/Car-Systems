@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Alert,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -15,7 +14,7 @@ import Feather from 'react-native-vector-icons/Feather';
 import { ChromeHeader } from '@components/common';
 
 import { CustomerStackRoutes } from '@constants/routes';
-import { useCart } from '@context/index';
+import { useCart, cartLineKey } from '@context/index';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { useColors } from '@hooks/useColors';
 import { createOrder } from '@services/order.service';
@@ -29,11 +28,15 @@ import { verifyRazorpayPayment } from '@services/payment.service';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
 import { PriceDetailsSheet } from '@components/marketplace/PriceDetailsSheet';
 import { DEFAULT_SHIPPING_ADDRESS } from './CheckoutScreen';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
+import type { ColorPalette } from '@theme/colors';
 
 type Props = NativeStackScreenProps<CustomerStackParamList, typeof CustomerStackRoutes.Payment>;
 
 // ── Step Progress Bar ────────────────────────────────────────────────────────
 function StepBar({ current }: { current: 1 | 2 | 3 }) {
+  const colors = useColors();
+  const stepStyles = useMemo(() => makeStepStyles(colors), [colors]);
   const steps = [
     { num: 1, label: 'Address' },
     { num: 2, label: 'Payment' },
@@ -69,21 +72,22 @@ function StepBar({ current }: { current: 1 | 2 | 3 }) {
   );
 }
 
-const stepStyles = StyleSheet.create({
+const makeStepStyles = (colors: ColorPalette) =>
+  StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16 },
   item: { alignItems: 'center', gap: 4 },
   circle: {
     width: 28, height: 28, borderRadius: 14, borderWidth: 2,
-    borderColor: '#CBD5E1', backgroundColor: '#fff',
+    borderColor: colors.border, backgroundColor: colors.card,
     alignItems: 'center', justifyContent: 'center',
   },
   circleDone: { backgroundColor: '#E60012', borderColor: '#E60012' },
   circleActive: { borderColor: '#E60012' },
-  num: { fontSize: 11, fontFamily: 'Inter_700Bold', color: '#94A3B8' },
+  num: { fontSize: 11, fontFamily: 'Inter_700Bold', color: colors.textTertiary },
   numActive: { color: '#E60012' },
-  label: { fontSize: 10, fontFamily: 'Inter_500Medium', color: '#94A3B8' },
+  label: { fontSize: 10, fontFamily: 'Inter_500Medium', color: colors.textTertiary },
   labelActive: { color: '#E60012', fontFamily: 'Inter_700Bold' },
-  line: { flex: 1, height: 2, backgroundColor: '#E2E8F0', marginBottom: 14, marginHorizontal: 4 },
+  line: { flex: 1, height: 2, backgroundColor: colors.border, marginBottom: 14, marginHorizontal: 4 },
   lineDone: { backgroundColor: '#E60012' },
 });
 
@@ -110,6 +114,7 @@ const PAYMENT_METHODS: {
 // ── Main Screen ──────────────────────────────────────────────────────────────
 export function PaymentScreen({ navigation, route }: Props) {
   const colors = useColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
   const { items, clearCart } = useCart();
@@ -124,6 +129,7 @@ export function PaymentScreen({ navigation, route }: Props) {
     saleSubtotal,
     productDiscount,
     couponDiscount,
+    shipping,
     payable: totalAmount,
     amountSaved,
     couponCode,
@@ -158,6 +164,7 @@ export function PaymentScreen({ navigation, route }: Props) {
       const orderItems = items.map((item) => ({
         productId: getProductId(item.product),
         name: item.product.name,
+        size: item.size,
         quantity: item.quantity,
         price: item.product.price,
         total: item.product.price * item.quantity,
@@ -189,6 +196,7 @@ export function PaymentScreen({ navigation, route }: Props) {
         paymentMethod: mapPaymentMethod(selectedMethod),
         dealerId,
         deliveryLocation,
+        couponCode: coupon?.code,
       });
 
       if (!order) {
@@ -286,17 +294,11 @@ export function PaymentScreen({ navigation, route }: Props) {
             const showMrp = lineMrp > lineSale;
 
             return (
-              <View key={getProductId(item.product)} style={styles.summaryItemRow}>
-                <Image
-                  source={{
-                    uri:
-                      item.product.images?.[0] ||
-                      'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=120&auto=format&fit=crop&q=80',
-                  }}
-                  style={styles.summaryThumb}
-                />
+              <View key={cartLineKey(item)} style={styles.summaryItemRow}>
+                <ImageWithPlaceholder uri={item.product.images?.[0]} style={styles.summaryThumb} icon="package" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.summaryItemName}>{item.product.name}</Text>
+                  {item.size ? <Text style={styles.summaryItemQty}>Size {item.size}{item.color ? ` · ${item.color}` : ''}</Text> : null}
                   <Text style={styles.summaryItemQty}>Qty: {item.quantity}</Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
@@ -335,7 +337,11 @@ export function PaymentScreen({ navigation, route }: Props) {
           )}
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>Shipping</Text>
-            <Text style={styles.discountValue}>Free</Text>
+            {shipping > 0 ? (
+              <Text style={styles.priceValue}>{formatCurrency(shipping)}</Text>
+            ) : (
+              <Text style={styles.discountValue}>Free</Text>
+            )}
           </View>
 
           <View style={styles.totalDivider} />
@@ -378,7 +384,7 @@ export function PaymentScreen({ navigation, route }: Props) {
                     <Feather
                       name={method.icon as any}
                       size={16}
-                      color={isComingSoon ? '#94A3B8' : method.iconColor}
+                      color={isComingSoon ? colors.textTertiary : method.iconColor}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -412,7 +418,7 @@ export function PaymentScreen({ navigation, route }: Props) {
       </ScrollView>
 
       {/* Sticky Bottom */}
-      <View style={[styles.bottomBar, { paddingBottom: bottomPad + 10, borderTopColor: '#E2E8F0' }]}>
+      <View style={[styles.bottomBar, { paddingBottom: bottomPad + 10, borderTopColor: colors.border }]}>
         <View>
           <Text style={styles.amountPayLabel}>Amount to Pay</Text>
           <Text style={styles.amountPayValue}>{formatCurrency(totalAmount)}</Text>
@@ -446,14 +452,15 @@ export function PaymentScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: ColorPalette) =>
+  StyleSheet.create({
   container: { flex: 1 },
   header: {
     flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16,
     paddingBottom: 14,
   },
   backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   content: { padding: 16, gap: 12 },
   secureBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
@@ -464,33 +471,33 @@ const styles = StyleSheet.create({
   secureTitle: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#E60012' },
   secureSubtitle: { fontSize: 10, color: '#E60012', opacity: 0.8, marginTop: 1 },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  sectionLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   editLink: { fontSize: 12, fontFamily: 'Inter_700Bold', color: '#E60012' },
   summaryCard: {
-    backgroundColor: '#ffffff', borderRadius: 14, borderWidth: 1,
-    borderColor: '#E2E8F0', padding: 14, gap: 10,
+    backgroundColor: colors.card, borderRadius: 14, borderWidth: 1,
+    borderColor: colors.border, padding: 14, gap: 10,
   },
   summaryItemRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  summaryThumb: { width: 60, height: 60, borderRadius: 10, backgroundColor: '#E2E8F0' },
-  summaryItemName: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#1E293B', marginBottom: 3 },
-  summaryItemQty: { fontSize: 11, color: '#64748B' },
-  summaryItemPrice: { fontSize: 14, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  summaryThumb: { width: 60, height: 60, borderRadius: 10, backgroundColor: colors.border },
+  summaryItemName: { fontSize: 13, fontFamily: 'Inter_700Bold', color: colors.textPrimary, marginBottom: 3 },
+  summaryItemQty: { fontSize: 11, color: colors.textSecondary },
+  summaryItemPrice: { fontSize: 14, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   summaryItemMrp: {
     fontSize: 11,
     fontFamily: 'Inter_400Regular',
-    color: '#94A3B8',
+    color: colors.textTertiary,
     textDecorationLine: 'line-through',
     marginTop: 2,
   },
-  divider: { height: 1, backgroundColor: '#F1F5F9' },
+  divider: { height: 1, backgroundColor: colors.muted },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  priceLabel: { fontSize: 12, color: '#64748B', fontFamily: 'Inter_400Regular' },
-  priceValue: { fontSize: 12, color: '#1E293B', fontFamily: 'Inter_500Medium' },
+  priceLabel: { fontSize: 12, color: colors.textSecondary, fontFamily: 'Inter_400Regular' },
+  priceValue: { fontSize: 12, color: colors.textPrimary, fontFamily: 'Inter_500Medium' },
   couponCode: { color: '#10B981', fontFamily: 'Inter_700Bold' },
   discountValue: { fontSize: 12, color: '#10B981', fontFamily: 'Inter_700Bold' },
-  totalDivider: { height: 1, backgroundColor: '#E2E8F0' },
-  totalLabel: { fontSize: 14, fontFamily: 'Inter_700Bold', color: '#1E293B' },
-  totalValue: { fontSize: 16, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  totalDivider: { height: 1, backgroundColor: colors.border },
+  totalLabel: { fontSize: 14, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
+  totalValue: { fontSize: 16, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   savedHint: {
     fontSize: 12,
     fontFamily: 'Inter_700Bold',
@@ -498,19 +505,19 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   methodsCard: {
-    backgroundColor: '#ffffff', borderRadius: 14, borderWidth: 1,
-    borderColor: '#E2E8F0', overflow: 'hidden',
+    backgroundColor: colors.card, borderRadius: 14, borderWidth: 1,
+    borderColor: colors.border, overflow: 'hidden',
   },
   methodRow: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 12 },
   methodRowDisabled: { opacity: 0.72 },
   methodIconBox: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   methodLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  methodLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', color: '#1E293B' },
-  methodLabelDisabled: { color: '#64748B' },
-  methodSubtitle: { fontSize: 10, color: '#94A3B8', marginTop: 1 },
-  methodSubtitleDisabled: { color: '#CBD5E1' },
+  methodLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
+  methodLabelDisabled: { color: colors.textSecondary },
+  methodSubtitle: { fontSize: 10, color: colors.textTertiary, marginTop: 1 },
+  methodSubtitleDisabled: { color: colors.textTertiary },
   comingSoonBadge: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.muted,
     borderRadius: 6,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -518,23 +525,23 @@ const styles = StyleSheet.create({
   comingSoonText: {
     fontSize: 9,
     fontFamily: 'Inter_700Bold',
-    color: '#64748B',
+    color: colors.textSecondary,
     letterSpacing: 0.2,
   },
   radioOuter: {
     width: 20, height: 20, borderRadius: 10, borderWidth: 2,
-    borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center',
+    borderColor: colors.border, alignItems: 'center', justifyContent: 'center',
   },
   radioOuterSelected: { borderColor: '#E60012' },
-  radioOuterDisabled: { borderColor: '#E2E8F0', backgroundColor: '#F8FAFC' },
+  radioOuterDisabled: { borderColor: colors.border, backgroundColor: colors.muted },
   radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E60012' },
   bottomBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingTop: 14, backgroundColor: '#ffffff',
+    paddingHorizontal: 16, paddingTop: 14, backgroundColor: colors.card,
     borderTopWidth: 1,
   },
-  amountPayLabel: { fontSize: 10, color: '#64748B', fontFamily: 'Inter_400Regular' },
-  amountPayValue: { fontSize: 20, fontFamily: 'Inter_700Bold', color: '#1E293B' },
+  amountPayLabel: { fontSize: 10, color: colors.textSecondary, fontFamily: 'Inter_400Regular' },
+  amountPayValue: { fontSize: 20, fontFamily: 'Inter_700Bold', color: colors.textPrimary },
   viewDetails: { fontSize: 11, color: '#E60012', fontFamily: 'Inter_600SemiBold' },
   payBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',

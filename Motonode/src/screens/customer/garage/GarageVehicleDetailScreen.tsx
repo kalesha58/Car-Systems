@@ -32,14 +32,13 @@ import { getServiceId } from '@utils/displayMappers';
 import { extractAuthErrorMessage } from '@utils/authErrors';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type Props = NativeStackScreenProps<
   CustomerStackParamList,
   typeof CustomerStackRoutes.GarageVehicleDetail
 >;
 
-const DEFAULT_IMAGE =
-  'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=800&auto=format&fit=crop&q=80';
 
 export function GarageVehicleDetailScreen({ route, navigation }: Props) {
   const colors = useColors();
@@ -226,13 +225,13 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
   const handleViewDoc = (key: 'rc' | 'insurance' | 'pollution' | 'dl') => {
     lightHaptic();
     if (!vehicle) return;
-    const urls: Record<string, string> = {
-      rc: vehicle.documents?.rc || 'https://images.unsplash.com/photo-1554415707-6e8cfc93fe23?w=800&auto=format&fit=crop&q=80',
-      insurance: vehicle.documents?.insurance || 'https://images.unsplash.com/photo-1450133064473-71024230f91b?w=800&auto=format&fit=crop&q=80',
-      pollution: vehicle.documents?.pollution || 'https://images.unsplash.com/photo-1542435503-956c469947f6?w=800&auto=format&fit=crop&q=80',
-      dl: vehicle.documents?.dl || 'https://images.unsplash.com/photo-1598257006458-087169a1f08d?w=800&auto=format&fit=crop&q=80',
-    };
-    setViewingDocUrl(urls[key]);
+    const url = vehicle.documents?.[key];
+    if (!url) {
+      const doc = VEHICLE_DOCS.find((d) => d.key === key);
+      Alert.alert(`${doc?.title ?? 'Document'} not uploaded`, 'This document hasn\'t been uploaded for this vehicle yet.');
+      return;
+    }
+    setViewingDocUrl(url);
   };
 
   if (loading && !vehicle) {
@@ -484,11 +483,7 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
         {/* Main Vehicle Header Card */}
         <View style={styles.overviewContainer}>
           <View style={[styles.overviewImgContainer, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <Image
-              source={{ uri: vehicle.images?.[0] || DEFAULT_IMAGE }}
-              style={styles.vehicleImg}
-              resizeMode="cover"
-            />
+            <ImageWithPlaceholder uri={vehicle.images?.[0]} style={styles.vehicleImg} icon="truck" iconSize={32} />
           </View>
           <View style={styles.overviewTextContainer}>
             <Text style={[styles.vehicleNameText, { color: colors.textPrimary }]}>
@@ -554,95 +549,66 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.documentsContainer}
           >
-            {/* Document Card 1: RC */}
-            <Pressable style={[styles.documentCard, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleViewDoc('rc')}>
-              <View style={styles.docHeaderRow}>
-                <View style={[styles.docIconWrapper, { backgroundColor: colors.muted }]}>
-                  <Feather name="file-text" size={16} color={colors.success} />
-                </View>
-                <View style={[styles.verifiedBadge, { backgroundColor: colors.muted }]}>
-                  <Feather name="check" size={8} color={colors.success} style={{ marginRight: 2 }} />
-                  <Text style={[styles.verifiedText, { color: colors.success }]}>Verified</Text>
-                </View>
-              </View>
-              <Text style={[styles.docCardTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-                RC (Registration Certificate)
-              </Text>
-              <Text style={[styles.docCardDetail, { color: colors.textSecondary }]}>{vehicle.numberPlate}</Text>
-              <Text style={[styles.docCardExpiry, { color: colors.textTertiary }]}>Exp: 15 Mar 2037</Text>
-            </Pressable>
-
-            {/* Document Card 2: Insurance */}
-            <Pressable style={[styles.documentCard, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleViewDoc('insurance')}>
-              <View style={styles.docHeaderRow}>
-                <View style={[styles.docIconWrapper, { backgroundColor: colors.primarySubtle }]}>
-                  <Feather name="shield" size={16} color={colors.primary} />
-                </View>
-                <View style={[styles.verifiedBadge, { backgroundColor: colors.muted }]}>
-                  <Feather name="check" size={8} color={colors.success} style={{ marginRight: 2 }} />
-                  <Text style={[styles.verifiedText, { color: colors.success }]}>Verified</Text>
-                </View>
-              </View>
-              <Text style={[styles.docCardTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-                Insurance Certificate
-              </Text>
-              <Text style={[styles.docCardDetail, { color: colors.textSecondary }]}>{vehicle.brand}</Text>
-              <Text style={[styles.docCardExpiry, { color: colors.textTertiary }]}>Exp: 20 Nov 2025</Text>
-              <Text style={[styles.docLinkText, { color: colors.primary }]}>View Policy</Text>
-            </Pressable>
-
-            {/* Document Card 3: PUC */}
-            <Pressable style={[styles.documentCard, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleViewDoc('pollution')}>
-              <View style={styles.docHeaderRow}>
-                <View style={[styles.docIconWrapper, { backgroundColor: colors.muted }]}>
-                  <Feather name="wind" size={16} color={colors.info} />
-                </View>
-                <View style={[styles.verifiedBadge, { backgroundColor: colors.muted }]}>
-                  <Feather name="check" size={8} color={colors.success} style={{ marginRight: 2 }} />
-                  <Text style={[styles.verifiedText, { color: colors.success }]}>Verified</Text>
-                </View>
-              </View>
-              <Text style={[styles.docCardTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-                PUC Certificate
-              </Text>
-              <Text style={[styles.docCardDetail, { color: colors.textSecondary }]}>{vehicle.numberPlate}</Text>
-              <Text style={[styles.docCardExpiry, { color: colors.textTertiary }]}>Exp: 10 May 2025</Text>
-            </Pressable>
-
-            {/* Document Card 4: Driving License */}
-            <Pressable style={[styles.documentCard, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleViewDoc('dl')}>
-              <View style={styles.docHeaderRow}>
-                <View style={[styles.docIconWrapper, { backgroundColor: colors.muted }]}>
-                  <Feather name="credit-card" size={16} color={colors.destructive} />
-                </View>
-                <View style={[styles.verifiedBadge, { backgroundColor: colors.muted }]}>
-                  <Feather name="check" size={8} color={colors.success} style={{ marginRight: 2 }} />
-                  <Text style={[styles.verifiedText, { color: colors.success }]}>Verified</Text>
-                </View>
-              </View>
-              <Text style={[styles.docCardTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-                Driving License
-              </Text>
-              <Text style={[styles.docCardDetail, { color: colors.textSecondary }]}>{currentOwnerName}</Text>
-              <Text style={[styles.docCardExpiry, { color: colors.textTertiary }]}>Exp: 14 Aug 2032</Text>
-            </Pressable>
+            {VEHICLE_DOCS.map((doc) => {
+              const uploaded = Boolean(vehicle.documents?.[doc.key]);
+              return (
+                <Pressable
+                  key={doc.key}
+                  style={[styles.documentCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  onPress={() => handleViewDoc(doc.key)}
+                >
+                  <View style={styles.docHeaderRow}>
+                    <View style={[styles.docIconWrapper, { backgroundColor: colors.muted }]}>
+                      <Feather name={doc.icon} size={16} color={uploaded ? colors.success : colors.textTertiary} />
+                    </View>
+                    <View style={[styles.verifiedBadge, { backgroundColor: colors.muted }]}>
+                      <Feather
+                        name={uploaded ? 'check' : 'minus'}
+                        size={8}
+                        color={uploaded ? colors.success : colors.textTertiary}
+                        style={{ marginRight: 2 }}
+                      />
+                      <Text style={[styles.verifiedText, { color: uploaded ? colors.success : colors.textTertiary }]}>
+                        {uploaded ? 'Uploaded' : 'Not uploaded'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.docCardTitle, { color: colors.textPrimary }]} numberOfLines={2}>
+                    {doc.title}
+                  </Text>
+                  <Text style={[styles.docCardDetail, { color: colors.textSecondary }]}>
+                    {doc.key === 'dl' ? currentOwnerName : vehicle.numberPlate}
+                  </Text>
+                  {uploaded ? (
+                    <Text style={[styles.docLinkText, { color: colors.primary }]}>View</Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
           </ScrollView>
 
-          {/* Verification Status Banner */}
-          <View style={[styles.verificationBanner, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-            <View style={[styles.verifiedBannerIconBox, { backgroundColor: colors.card }]}>
-              <Feather name="shield" size={16} color={colors.success} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.verifiedBannerTitle, { color: colors.textPrimary }]}>
-                All documents are verified and up to date
-              </Text>
-              <Text style={[styles.verifiedBannerSub, { color: colors.textSecondary }]}>
-                You're good to go! Keep your documents updated for hassle-free services.
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={16} color={colors.textTertiary} />
-          </View>
+          {/* Document status — based on what has actually been uploaded */}
+          {(() => {
+            const uploadedCount = VEHICLE_DOCS.filter((d) => vehicle.documents?.[d.key]).length;
+            const allUploaded = uploadedCount === VEHICLE_DOCS.length;
+            return (
+              <View style={[styles.verificationBanner, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                <View style={[styles.verifiedBannerIconBox, { backgroundColor: colors.card }]}>
+                  <Feather name={allUploaded ? 'shield' : 'upload'} size={16} color={allUploaded ? colors.success : colors.textSecondary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.verifiedBannerTitle, { color: colors.textPrimary }]}>
+                    {allUploaded ? 'All documents uploaded' : `${uploadedCount} of ${VEHICLE_DOCS.length} documents uploaded`}
+                  </Text>
+                  <Text style={[styles.verifiedBannerSub, { color: colors.textSecondary }]}>
+                    {allUploaded
+                      ? 'Keep them up to date for hassle-free services.'
+                      : 'Add the missing documents when you add or update this vehicle.'}
+                  </Text>
+                </View>
+              </View>
+            );
+          })()}
         </View>
 
         {/* Vehicle Information Grid Section */}
@@ -854,6 +820,13 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
     </View>
   );
 }
+
+const VEHICLE_DOCS: Array<{ key: 'rc' | 'insurance' | 'pollution' | 'dl'; title: string; icon: string }> = [
+  { key: 'rc', title: 'RC (Registration Certificate)', icon: 'file-text' },
+  { key: 'insurance', title: 'Insurance Certificate', icon: 'shield' },
+  { key: 'pollution', title: 'PUC Certificate', icon: 'wind' },
+  { key: 'dl', title: 'Driving License', icon: 'credit-card' },
+];
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

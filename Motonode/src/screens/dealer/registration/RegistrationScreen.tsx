@@ -298,6 +298,8 @@ const INDIAN_BANKS = [
   'Bandhan Bank',
 ];
 
+const MAX_SHOP_PHOTOS = 8;
+
 export function RegistrationScreen({ navigation, route }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -313,7 +315,7 @@ export function RegistrationScreen({ navigation, route }: Props) {
   const isGstBankLocked = isEditMode || isLocked;
 
   const [saving, setSaving] = useState(false);
-  const [currentStep, setCurrentStep] = useState(1); // Step 1: Basic Info, Step 2: Business Details, Step 3: Documents
+  const [currentStep, setCurrentStep] = useState(1); // 1: Basic Info, 2: Business Details, 3: Documents, 4: Shop Photos
   const [statePickerVisible, setStatePickerVisible] = useState(false);
   const [cityPickerVisible, setCityPickerVisible] = useState(false);
   const [bankPickerVisible, setBankPickerVisible] = useState(false);
@@ -338,7 +340,9 @@ export function RegistrationScreen({ navigation, route }: Props) {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [permissionLoading, setPermissionLoading] = useState(false);
   const [pendingSource, setPendingSource] = useState<PhotoSource | null>(null);
-  const [uploadTarget, setUploadTarget] = useState<'banner' | 'gst' | 'pan' | null>(null);
+  const [uploadTarget, setUploadTarget] = useState<'banner' | 'gst' | 'pan' | 'shop' | null>(null);
+  const [shopPhotos, setShopPhotos] = useState<string[]>([]);
+  const [shopPhotoUploading, setShopPhotoUploading] = useState(false);
 
   const [gstDocUrl, setGstDocUrl] = useState<string | null>(null);
   const [panDocUrl, setPanDocUrl] = useState<string | null>(null);
@@ -377,6 +381,12 @@ export function RegistrationScreen({ navigation, route }: Props) {
           if (registration.coverPhoto || registration.shopPhotos?.[0]?.url) {
             setBannerUploaded(true);
           }
+          // Older registrations stored the cover photo as the only shop photo; don't show it twice.
+          setShopPhotos(
+            (registration.shopPhotos ?? [])
+              .map((p) => p.url)
+              .filter((url) => url && url !== registration.coverPhoto),
+          );
           if (registration.gst?.trim()) {
             setGstVerified(true);
           }
@@ -454,7 +464,7 @@ export function RegistrationScreen({ navigation, route }: Props) {
     }, 800);
   };
 
-  const openPhotoPickerFor = (target: 'banner' | 'gst' | 'pan') => {
+  const openPhotoPickerFor = (target: 'banner' | 'gst' | 'pan' | 'shop') => {
     if (isLocked) return;
     if (isEditMode && target === 'gst') return;
     lightHaptic();
@@ -519,6 +529,8 @@ export function RegistrationScreen({ navigation, route }: Props) {
       setPanUploading(true);
     } else if (uploadTarget === 'banner') {
       setBannerUploading(true);
+    } else if (uploadTarget === 'shop') {
+      setShopPhotoUploading(true);
     }
     setSaving(true);
     try {
@@ -533,6 +545,8 @@ export function RegistrationScreen({ navigation, route }: Props) {
       } else if (uploadTarget === 'banner') {
         setForm(prev => ({ ...prev, storeBanner: uploadedUrl }));
         setBannerUploaded(true);
+      } else if (uploadTarget === 'shop') {
+        setShopPhotos(prev => [...prev, uploadedUrl].slice(0, MAX_SHOP_PHOTOS));
       }
       successHaptic();
     } catch (err: any) {
@@ -543,6 +557,7 @@ export function RegistrationScreen({ navigation, route }: Props) {
       setGstUploading(false);
       setPanUploading(false);
       setBannerUploading(false);
+      setShopPhotoUploading(false);
       setUploadTarget(null);
     }
   };
@@ -664,6 +679,9 @@ export function RegistrationScreen({ navigation, route }: Props) {
         return;
       }
       setCurrentStep(3);
+    } else if (currentStep === 3) {
+      if (!hasRequiredDocuments()) return;
+      setCurrentStep(4);
     }
   };
 
@@ -676,6 +694,19 @@ export function RegistrationScreen({ navigation, route }: Props) {
     }
   };
 
+  /** GST certificate is required only for dealer types that need GST; PAN is always optional. */
+  const hasRequiredDocuments = (): boolean => {
+    const gstOptional =
+      dealerType === 'Mechanic Workshop' ||
+      dealerType === 'Vehicle Wash Station' ||
+      dealerType === 'Battery Dealer';
+    if (!isEditMode && !gstOptional && !doc1Uploaded) {
+      Alert.alert('Documents Required', 'Please upload your GST Registration Certificate to proceed.');
+      return false;
+    }
+    return true;
+  };
+
   const handleCompleteRegistration = async () => {
     lightHaptic();
     const isGstOptional =
@@ -683,39 +714,20 @@ export function RegistrationScreen({ navigation, route }: Props) {
       dealerType === 'Vehicle Wash Station' ||
       dealerType === 'Battery Dealer';
 
-    if (isEditMode) {
-      if (!doc2Uploaded) {
-        Alert.alert('Documents Required', 'Please upload your PAN Card to proceed.');
-        return;
-      }
-      if (!isGstOptional && form.gst.trim() && !doc1Uploaded) {
-        // Existing GST number without cert is allowed in edit; do not block.
-      }
-    } else if (!isGstOptional) {
-      if (!doc1Uploaded || !doc2Uploaded) {
-        Alert.alert('Documents Required', 'Please upload both GST Registration Certificate and PAN Card to proceed.');
-        return;
-      }
-    } else {
-      if (!doc2Uploaded) {
-        Alert.alert('Documents Required', 'Please upload your PAN Card to proceed.');
-        return;
-      }
+    // PAN is optional for every dealer type. GST certificate is required only for types that need GST,
+    // and an existing registration being edited is never blocked on it.
+    if (!isEditMode && !isGstOptional && !doc1Uploaded) {
+      Alert.alert('Documents Required', 'Please upload your GST Registration Certificate to proceed.');
+      return;
     }
     setSaving(true);
     try {
       const docPayload = [];
-      if (doc1Uploaded) {
-        docPayload.push({
-          kind: 'GST' as const,
-          url: gstDocUrl || 'https://car-systems.s3.amazonaws.com/gst_cert_signed.pdf',
-        });
+      if (doc1Uploaded && gstDocUrl) {
+        docPayload.push({ kind: 'GST' as const, url: gstDocUrl });
       }
-      if (doc2Uploaded) {
-        docPayload.push({
-          kind: 'PAN' as const,
-          url: panDocUrl || 'https://car-systems.s3.amazonaws.com/pan_card_copy.jpg',
-        });
+      if (doc2Uploaded && panDocUrl) {
+        docPayload.push({ kind: 'PAN' as const, url: panDocUrl });
       }
 
       const payload = {
@@ -755,7 +767,11 @@ export function RegistrationScreen({ navigation, route }: Props) {
                 accountName: form.ownerName || '',
               },
             },
-        shopPhotos: form.storeBanner ? [{ url: form.storeBanner }] : [],
+        shopPhotos: shopPhotos.length
+          ? shopPhotos.map((url) => ({ url }))
+          : form.storeBanner
+            ? [{ url: form.storeBanner }]
+            : [],
         documents: docPayload,
       };
 
@@ -989,10 +1005,7 @@ export function RegistrationScreen({ navigation, route }: Props) {
           {form.storeBanner ? (
             <Image source={{ uri: form.storeBanner }} style={styles.bannerImg} />
           ) : (
-            <Image
-              source={{ uri: 'https://images.unsplash.com/photo-1563720223185-11003d516935?w=600&auto=format&fit=crop&q=80' }}
-              style={[styles.bannerImg, { opacity: 0.15 }]}
-            />
+            <View style={[styles.bannerImg, { backgroundColor: colors.surfaceSecondary }]} />
           )}
           <View style={styles.bannerOverlay} />
           
@@ -1060,6 +1073,16 @@ export function RegistrationScreen({ navigation, route }: Props) {
                 <Text style={[styles.stepText, currentStep >= 3 ? styles.activeStepText : { color: colors.textSecondary }]}>3</Text>
               </View>
               <Text style={[styles.stepLabel, currentStep >= 3 ? { color: colors.textPrimary } : { color: colors.textSecondary }]}>Documents</Text>
+            </View>
+
+            <View style={[styles.stepDivider, currentStep >= 4 ? styles.activeStepDivider : { backgroundColor: colors.border }]} />
+
+            {/* Step 4 */}
+            <View style={styles.stepItem}>
+              <View style={[styles.stepCircle, currentStep >= 4 ? styles.activeStepCircle : { backgroundColor: colors.background }]}>
+                <Text style={[styles.stepText, currentStep >= 4 ? styles.activeStepText : { color: colors.textSecondary }]}>4</Text>
+              </View>
+              <Text style={[styles.stepLabel, currentStep >= 4 ? { color: colors.textPrimary } : { color: colors.textSecondary }]}>Photos</Text>
             </View>
           </View>
         </View>
@@ -1739,21 +1762,21 @@ export function RegistrationScreen({ navigation, route }: Props) {
               <Pressable
                 style={[
                   styles.docUploadCard,
-                  { borderColor: colors.border, backgroundColor: '#F8FAFC', opacity: isGstBankLocked ? 0.75 : 1 },
-                  doc1Uploaded && { borderColor: '#10B981', backgroundColor: '#ECFDF5' }
+                  { borderColor: colors.border, backgroundColor: colors.muted, opacity: isGstBankLocked ? 0.75 : 1 },
+                  doc1Uploaded && { borderColor: '#10B981', backgroundColor: `${colors.success}1A` }
                 ]}
                 onPress={() => !isGstBankLocked && !gstUploading && openPhotoPickerFor('gst')}
                 disabled={gstUploading || isGstBankLocked}
               >
                 <View style={styles.docLeft}>
-                  <View style={[styles.docIconWrapper, { backgroundColor: doc1Uploaded ? '#D1FAE5' : '#E2E8F0' }]}>
+                  <View style={[styles.docIconWrapper, { backgroundColor: doc1Uploaded ? `${colors.success}33` : colors.card }]}>
                     {gstUploading ? (
                       <ActivityIndicator size="small" color={colors.primary} />
                     ) : (
-                      <Feather name="file-text" size={18} color={doc1Uploaded ? '#10B981' : '#64748B'} />
+                      <Feather name="file-text" size={18} color={doc1Uploaded ? '#10B981' : colors.textSecondary} />
                     )}
                   </View>
-                  <View>
+                  <View style={styles.docTextCol}>
                     <Text style={[styles.docLabelTitle, { color: colors.textPrimary }]}>
                       GST Registration Certificate
                       {dealerType === 'Mechanic Workshop' ||
@@ -1788,22 +1811,22 @@ export function RegistrationScreen({ navigation, route }: Props) {
               <Pressable
                 style={[
                   styles.docUploadCard,
-                  { borderColor: colors.border, backgroundColor: '#F8FAFC' },
-                  doc2Uploaded && { borderColor: '#10B981', backgroundColor: '#ECFDF5' }
+                  { borderColor: colors.border, backgroundColor: colors.muted },
+                  doc2Uploaded && { borderColor: '#10B981', backgroundColor: `${colors.success}1A` }
                 ]}
                 onPress={() => !panUploading && openPhotoPickerFor('pan')}
                 disabled={panUploading}
               >
                 <View style={styles.docLeft}>
-                  <View style={[styles.docIconWrapper, { backgroundColor: doc2Uploaded ? '#D1FAE5' : '#E2E8F0' }]}>
+                  <View style={[styles.docIconWrapper, { backgroundColor: doc2Uploaded ? `${colors.success}33` : colors.card }]}>
                     {panUploading ? (
                       <ActivityIndicator size="small" color={colors.primary} />
                     ) : (
-                      <Feather name="credit-card" size={18} color={doc2Uploaded ? '#10B981' : '#64748B'} />
+                      <Feather name="credit-card" size={18} color={doc2Uploaded ? '#10B981' : colors.textSecondary} />
                     )}
                   </View>
-                  <View>
-                    <Text style={[styles.docLabelTitle, { color: colors.textPrimary }]}>Business PAN Card *</Text>
+                  <View style={styles.docTextCol}>
+                    <Text style={[styles.docLabelTitle, { color: colors.textPrimary }]}>Business PAN Card (Optional)</Text>
                     <Text style={[styles.docLabelSub, { color: colors.textSecondary }]}>
                       {panUploading ? 'Uploading document...' : doc2Uploaded ? 'PAN Card uploaded ✓' : 'Upload JPG or PDF copy of business PAN'}
                     </Text>
@@ -1823,11 +1846,64 @@ export function RegistrationScreen({ navigation, route }: Props) {
             </View>
           )}
 
+          {/* STEP 4: Shop Photos */}
+          {currentStep === 4 && (
+            <View style={[styles.formCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.cardHeaderRow}>
+                <View style={[styles.cardHeaderIcon, { backgroundColor: colors.muted }]}>
+                  <Feather name="camera" size={16} color={colors.icon} />
+                </View>
+                <View style={styles.docTextCol}>
+                  <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Shop Photos</Text>
+                  <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>
+                    Add photos of your shop front, work area and team (up to {MAX_SHOP_PHOTOS}). Customers see these on your store page.
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.shopPhotoGrid}>
+                {shopPhotos.map((url) => (
+                  <View key={url} style={[styles.shopPhotoTile, { borderColor: colors.border }]}>
+                    <Image source={{ uri: url }} style={styles.shopPhotoImg} />
+                    {!isLocked ? (
+                      <Pressable
+                        style={styles.shopPhotoRemove}
+                        onPress={() => {
+                          lightHaptic();
+                          setShopPhotos((prev) => prev.filter((u) => u !== url));
+                        }}
+                        accessibilityLabel="Remove photo"
+                      >
+                        <Feather name="x" size={12} color="#ffffff" />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+                {shopPhotos.length < MAX_SHOP_PHOTOS && !isLocked ? (
+                  <Pressable
+                    style={[styles.shopPhotoTile, styles.shopPhotoAdd, { borderColor: colors.border, backgroundColor: colors.muted }]}
+                    onPress={() => !shopPhotoUploading && openPhotoPickerFor('shop')}
+                    disabled={shopPhotoUploading}
+                  >
+                    {shopPhotoUploading ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <>
+                        <Feather name="plus" size={20} color={colors.textSecondary} />
+                        <Text style={[styles.shopPhotoAddText, { color: colors.textSecondary }]}>Add photo</Text>
+                      </>
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          )}
+
         </ScrollView>
 
         {/* Sticky Bottom Actions Navigation Bar */}
         <View style={[styles.stickyBottomBar, { borderTopColor: colors.border, backgroundColor: colors.card, paddingBottom: bottomPad + 12 }]}>
-          {currentStep < 3 ? (
+          {currentStep < 4 ? (
             <Pressable
               style={[styles.saveBtn, { backgroundColor: '#E60012' }]}
               onPress={handleNext}
@@ -2074,7 +2150,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   docLabelTitle: { fontSize: 12, fontFamily: 'Inter_700Bold' },
-  docLabelSub: { fontSize: 10, marginTop: 2, flex: 1, flexWrap: 'wrap' },
+  docTextCol: { flex: 1, minWidth: 0 },
+  shopPhotoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  shopPhotoTile: {
+    width: 96,
+    height: 96,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  shopPhotoImg: { width: '100%', height: '100%' },
+  shopPhotoRemove: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shopPhotoAdd: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', gap: 4 },
+  shopPhotoAddText: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
+  docLabelSub: { fontSize: 10, marginTop: 2, flexWrap: 'wrap' },
 
   stickyBottomBar: {
     position: 'absolute',

@@ -29,6 +29,7 @@ import { getDealerOrderStats } from '@services/order.service';
 import type { IBusinessRegistration, IBusinessRegistrationDocumentFile } from '@app-types/dealer';
 import type { BusinessProfile } from '@data/dealerData';
 import { lightHaptic } from '@utils/haptics';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type Props = NativeStackScreenProps<DealerStackParamList, typeof DealerStackRoutes.BusinessDetails>;
 
@@ -166,7 +167,7 @@ export function BusinessDetailsScreen({ navigation }: Props) {
     registration?.shopPhotos?.[0]?.url ||
     profile?.storeBanner ||
     profile?.storeLogo ||
-    'https://images.unsplash.com/photo-1563720223185-11003d516935?w=400&auto=format&fit=crop&q=80';
+    undefined;
 
   const galleryImages = useMemo(() => {
     const urls = new Set<string>();
@@ -270,7 +271,7 @@ export function BusinessDetailsScreen({ navigation }: Props) {
           </View>
 
           <View style={styles.heroTopRow}>
-            <Image source={{ uri: coverImage }} style={styles.heroImage} resizeMode="cover" />
+            <ImageWithPlaceholder uri={coverImage} style={styles.heroImage} icon="camera" iconSize={28} label="No shop photo" />
             <View style={styles.heroInfo}>
               <View style={styles.heroNameRow}>
                 <Text style={[styles.heroName, { color: colors.textPrimary }]}>

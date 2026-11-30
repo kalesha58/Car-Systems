@@ -35,6 +35,7 @@ import {
 } from '../utils/bookingMappers';
 import type { ServiceBookingStatus } from '../types/serviceBooking';
 import type { TestDriveStatus } from '../types/testDrive';
+import { deferStartupTask } from '@utils/deferStartupTask';
 
 export interface CreateServiceBookingInput {
   draft: ServiceBookingDraft;
@@ -161,7 +162,10 @@ export function BookingsProvider({ children }: { children: ReactNode }) {
     if (authLoading) {
       return;
     }
-    void loadBookings();
+    // Booking history isn't on the first screen, so load it just after start-up.
+    return deferStartupTask(() => {
+      void loadBookings();
+    });
   }, [authLoading, loadBookings]);
 
   const getBookingById = useCallback(

@@ -6,6 +6,15 @@ jest.mock('../../utils/istTime', () => ({
   isSlotEndTimePassed: jest.fn(() => false),
 }));
 
+jest.mock('../slotGenerationService', () => ({
+  ensureSlotsForDate: jest.fn(async () => undefined),
+  slotDayStart: (dateStr: string) => {
+    const date = new Date(dateStr);
+    date.setHours(0, 0, 0, 0);
+    return date;
+  },
+}));
+
 jest.mock('../../models/ServiceSlot', () => ({
   ServiceSlot: {
     find: jest.fn(),
@@ -34,6 +43,7 @@ import { Service } from '../../models/Service';
 import { getDealerBookingCapStatus } from '../dealer/dealerBookingCapService';
 import { createServiceBookingFromSlot } from '../user/serviceBookingService';
 import { getAvailableSlots, bookSlot } from '../serviceSlotService';
+import { ensureSlotsForDate } from '../slotGenerationService';
 import { AppError } from '../../utils/errorHandler';
 
 describe('serviceSlotService daily cap', () => {
@@ -62,6 +72,7 @@ describe('serviceSlotService daily cap', () => {
       expect(result.dailyCapReached).toBe(true);
       expect(result.dailyBookingsCount).toBe(20);
       expect(ServiceSlot.find).not.toHaveBeenCalled();
+      expect(ensureSlotsForDate).not.toHaveBeenCalled();
     });
 
     it('returns available slots when under daily cap', async () => {
@@ -99,6 +110,11 @@ describe('serviceSlotService daily cap', () => {
 
       expect(result.slots).toHaveLength(1);
       expect(result.dailyCapReached).toBe(false);
+      expect(ensureSlotsForDate).toHaveBeenCalledWith(
+        expect.objectContaining({ _id: 'svc1' }),
+        '2026-12-26',
+        undefined,
+      );
     });
   });
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -11,14 +11,24 @@ import Feather from 'react-native-vector-icons/Feather';
 import { BottomSheet } from '@components/bottomSheet';
 import { useColors } from '@hooks/useColors';
 import { lightHaptic } from '@utils/haptics';
+import type { IProduct } from '../../types/product';
+import type { IProductKindSpec } from '../../types/productSpec';
 
 export type MarketplaceFilterTab = 'products' | 'vehicles' | 'services';
 
 export interface ProductFilters {
+  /** Category names, matched against the product's category. */
   categories: string[];
   brands: string[];
   priceRange: 'all' | 'under1k' | '1k-5k' | '5k+';
   inStockOnly: boolean;
+  /** Helmets / riding gear */
+  gearTypes: string[];
+  sizes: string[];
+  /** Spec field key → selected options (e.g. helmetType: ['Full Face']). */
+  specs: Record<string, string[]>;
+  /** Spare parts: fits this vehicle brand. */
+  vehicleBrands: string[];
 }
 
 export interface VehicleFilters {
@@ -40,6 +50,10 @@ export const DEFAULT_PRODUCT_FILTERS: ProductFilters = {
   brands: [],
   priceRange: 'all',
   inStockOnly: false,
+  gearTypes: [],
+  sizes: [],
+  specs: {},
+  vehicleBrands: [],
 };
 
 export const DEFAULT_VEHICLE_FILTERS: VehicleFilters = {
@@ -56,15 +70,6 @@ export const DEFAULT_SERVICE_FILTERS: ServiceFilters = {
   priceRange: 'all',
 };
 
-const PRODUCT_CATEGORIES = [
-  { id: 'spare-parts', label: 'Spare Parts' },
-  { id: 'accessories', label: 'Accessories' },
-  { id: 'riding-gear', label: 'Riding Gear' },
-  { id: 'tyres', label: 'Tyres' },
-  { id: 'batteries', label: 'Batteries' },
-  { id: 'oils', label: 'Oils & Fluids' },
-];
-const PRODUCT_BRANDS = ['Castrol', 'Michelin', 'Exide', 'Bosch', 'Motul'];
 const VEHICLE_BRANDS = ['KTM', 'Royal Enfield', 'Tata', 'Hyundai'];
 const SERVICE_CATEGORIES = [
   { id: 'detailing', label: 'Detailing' },
@@ -78,6 +83,10 @@ interface MarketplaceFilterSheetProps {
   productFilters: ProductFilters;
   vehicleFilters: VehicleFilters;
   serviceFilters: ServiceFilters;
+  /** Products currently listed — categories and brands are built from these. */
+  products?: IProduct[];
+  /** Helmet / riding gear field list from the server. */
+  specs?: IProductKindSpec[];
   onClose: () => void;
   onApply: (
     tab: MarketplaceFilterTab,
@@ -168,6 +177,10 @@ export function countActiveFilters(
     if (productFilters.brands.length) count += 1;
     if (productFilters.priceRange !== 'all') count += 1;
     if (productFilters.inStockOnly) count += 1;
+    if (productFilters.gearTypes.length) count += 1;
+    if (productFilters.sizes.length) count += 1;
+    if (productFilters.vehicleBrands.length) count += 1;
+    count += Object.values(productFilters.specs).filter((v) => v.length).length;
     return count;
   }
   if (tab === 'vehicles') {
@@ -192,6 +205,8 @@ export function MarketplaceFilterSheet({
   productFilters,
   vehicleFilters,
   serviceFilters,
+  products = [],
+  specs = [],
   onClose,
   onApply,
 }: MarketplaceFilterSheetProps) {
@@ -213,6 +228,76 @@ export function MarketplaceFilterSheet({
 
   const toggleList = <T extends string>(list: T[], value: T) =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+
+  // ── Product filters are built from what is actually listed, per category ──
+  const categoryNames = useMemo(
+    () => Array.from(new Set(products.map((p) => p.category).filter((c): c is string => Boolean(c)))).sort(),
+    [products],
+  );
+  const selectedCategory = draftProducts.categories.length === 1 ? draftProducts.categories[0] : null;
+  const inCategory = useMemo(
+    () => (selectedCategory ? products.filter((p) => p.category === selectedCategory) : products),
+    [products, selectedCategory],
+  );
+  const kindSpec = useMemo(() => {
+    if (!selectedCategory) return undefined;
+    const kind = inCategory.find((p) => p.productKind)?.productKind;
+    return specs.find((s) => s.kind === kind || s.categoryName === selectedCategory);
+  }, [selectedCategory, inCategory, specs]);
+  const isSpareParts =
+    selectedCategory === 'Spare Parts' || (!!selectedCategory && inCategory.some((p) => p.isSparePart));
+  const brandChoices = useMemo(
+    () => Array.from(new Set(inCategory.map((p) => p.brand).filter(Boolean))).sort(),
+    [inCategory],
+  );
+  const vehicleBrandChoices = useMemo(
+    () =>
+      Array.from(
+        new Set(inCategory.map((p) => p.vehicleBrandName).filter((b): b is string => Boolean(b))),
+      ).sort(),
+    [inCategory],
+  );
+  const specFilterFields = useMemo(() => {
+    if (!kindSpec) return [];
+    const gearIds = draftProducts.gearTypes.length
+      ? draftProducts.gearTypes
+      : (kindSpec.gearTypes ?? []).map((g) => g.id);
+    const fields = [
+      ...kindSpec.fields,
+      ...(kindSpec.gearTypes ?? []).filter((g) => gearIds.includes(g.id)).flatMap((g) => g.fields),
+    ].filter((f) => f.filterable && f.options?.length);
+    // Same field across gear types (e.g. "features") → one filter with all options.
+    const merged = new Map<string, { key: string; label: string; options: string[] }>();
+    for (const f of fields) {
+      const prev = merged.get(f.key);
+      merged.set(f.key, {
+        key: f.key,
+        label: f.label,
+        options: Array.from(new Set([...(prev?.options ?? []), ...(f.options ?? [])])),
+      });
+    }
+    return Array.from(merged.values());
+  }, [kindSpec, draftProducts.gearTypes]);
+  const sizeChoices = useMemo(() => {
+    if (!kindSpec) return [];
+    const gearIds = draftProducts.gearTypes;
+    const lists = kindSpec.gearTypes?.length
+      ? kindSpec.gearTypes.filter((g) => !gearIds.length || gearIds.includes(g.id)).map((g) => g.sizes)
+      : [kindSpec.sizes];
+    return Array.from(new Set(lists.flat()));
+  }, [kindSpec, draftProducts.gearTypes]);
+
+  /** Picking a different category clears the filters that belong to the old one. */
+  const selectCategory = (name: string) =>
+    setDraftProducts((prev) => ({
+      ...prev,
+      categories: prev.categories.length === 1 && prev.categories[0] === name ? [] : [name],
+      brands: [],
+      gearTypes: [],
+      sizes: [],
+      specs: {},
+      vehicleBrands: [],
+    }));
 
   const handleReset = () => {
     lightHaptic();
@@ -242,36 +327,99 @@ export function MarketplaceFilterSheet({
         {tab === 'products' && (
           <>
             <Section title="Category">
-              {PRODUCT_CATEGORIES.map((cat) => (
+              {categoryNames.length === 0 ? (
+                <Text style={{ color: colors.textSecondary }}>No categories yet</Text>
+              ) : null}
+              {categoryNames.map((name) => (
                 <Chip
-                  key={cat.id}
-                  label={cat.label}
-                  selected={draftProducts.categories.includes(cat.id)}
-                  onPress={() =>
-                    setDraftProducts((prev) => ({
-                      ...prev,
-                      categories: toggleList(prev.categories, cat.id),
-                    }))
-                  }
+                  key={name}
+                  label={name}
+                  selected={draftProducts.categories.includes(name)}
+                  onPress={() => selectCategory(name)}
                 />
               ))}
             </Section>
 
-            <Section title="Brand">
-              {PRODUCT_BRANDS.map((brand) => (
-                <Chip
-                  key={brand}
-                  label={brand}
-                  selected={draftProducts.brands.includes(brand)}
-                  onPress={() =>
-                    setDraftProducts((prev) => ({
-                      ...prev,
-                      brands: toggleList(prev.brands, brand),
-                    }))
-                  }
-                />
-              ))}
-            </Section>
+            {kindSpec?.gearTypes?.length ? (
+              <Section title="Type">
+                {kindSpec.gearTypes.map((g) => (
+                  <Chip
+                    key={g.id}
+                    label={g.label}
+                    selected={draftProducts.gearTypes.includes(g.id)}
+                    onPress={() =>
+                      setDraftProducts((prev) => ({ ...prev, gearTypes: toggleList(prev.gearTypes, g.id) }))
+                    }
+                  />
+                ))}
+              </Section>
+            ) : null}
+
+            {brandChoices.length > 0 ? (
+              <Section title="Brand">
+                {brandChoices.map((brand) => (
+                  <Chip
+                    key={brand}
+                    label={brand}
+                    selected={draftProducts.brands.includes(brand)}
+                    onPress={() =>
+                      setDraftProducts((prev) => ({ ...prev, brands: toggleList(prev.brands, brand) }))
+                    }
+                  />
+                ))}
+              </Section>
+            ) : null}
+
+            {isSpareParts && vehicleBrandChoices.length > 0 ? (
+              <Section title="Fits vehicle">
+                {vehicleBrandChoices.map((vb) => (
+                  <Chip
+                    key={vb}
+                    label={vb}
+                    selected={draftProducts.vehicleBrands.includes(vb)}
+                    onPress={() =>
+                      setDraftProducts((prev) => ({ ...prev, vehicleBrands: toggleList(prev.vehicleBrands, vb) }))
+                    }
+                  />
+                ))}
+              </Section>
+            ) : null}
+
+            {sizeChoices.length > 0 ? (
+              <Section title="Size">
+                {sizeChoices.map((size) => (
+                  <Chip
+                    key={size}
+                    label={size}
+                    selected={draftProducts.sizes.includes(size)}
+                    onPress={() =>
+                      setDraftProducts((prev) => ({ ...prev, sizes: toggleList(prev.sizes, size) }))
+                    }
+                  />
+                ))}
+              </Section>
+            ) : null}
+
+            {specFilterFields.map((field) => (
+              <Section key={field.key} title={field.label}>
+                {field.options.map((opt) => {
+                  const selected = (draftProducts.specs[field.key] ?? []).includes(opt);
+                  return (
+                    <Chip
+                      key={opt}
+                      label={opt}
+                      selected={selected}
+                      onPress={() =>
+                        setDraftProducts((prev) => ({
+                          ...prev,
+                          specs: { ...prev.specs, [field.key]: toggleList(prev.specs[field.key] ?? [], opt) },
+                        }))
+                      }
+                    />
+                  );
+                })}
+              </Section>
+            ))}
 
             <Section title="Price Range">
               {[

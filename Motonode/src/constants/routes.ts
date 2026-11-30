@@ -91,6 +91,8 @@ export const DealerStackRoutes = {
   GSTInfo: 'GSTInfo',
   UPIAccounts: 'UPIAccounts',
   NotificationSettings: 'NotificationSettings',
+  DealerNotifications: 'DealerNotifications',
+  ManageSlots: 'ManageSlots',
   ServiceBookings: 'ServiceBookings',
   DealerBookingDetail: 'DealerBookingDetail',
   DealerOrderDetail: 'DealerOrderDetail',

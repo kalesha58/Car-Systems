@@ -43,9 +43,10 @@ export const listDealerServiceSlotsController = async (
   try {
     const dealerId = (req as { dealerId?: string }).dealerId;
     const { serviceId } = req.params;
-    const { from, to } = req.query;
+    const { date, from, to } = req.query;
 
     const slots = await dealerListServiceSlots(dealerId!, serviceId, {
+      date: date as string | undefined,
       from: from as string | undefined,
       to: to as string | undefined,
     });
@@ -67,14 +68,12 @@ export const updateDealerServiceSlotController = async (
   try {
     const dealerId = (req as { dealerId?: string }).dealerId;
     const { serviceId, slotId } = req.params;
-    const { maxBookings } = req.body;
+    const { maxBookings, blocked } = req.body;
 
-    const slot = await dealerUpdateServiceSlot(
-      dealerId!,
-      serviceId,
-      slotId,
-      maxBookings,
-    );
+    const slot = await dealerUpdateServiceSlot(dealerId!, serviceId, slotId, {
+      maxBookings: maxBookings === undefined ? undefined : Number(maxBookings),
+      blocked: blocked === undefined ? undefined : Boolean(blocked),
+    });
 
     res.status(200).json({
       success: true,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
 import { useColors } from '@hooks/useColors';
@@ -11,9 +11,8 @@ import {
   normalizeOrderDisplayStatus,
   type OrderDisplayStatus,
 } from '@utils/displayMappers';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
-const DEFAULT_PRODUCT_IMAGE =
-  'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=200&auto=format&fit=crop&q=80';
 
 function getStatusStyle(
   displayStatus: OrderDisplayStatus,
@@ -38,6 +37,8 @@ function getStatusStyle(
 interface OrderCardProps {
   order: IOrderData;
   onPress?: () => void;
+  /** First item's product photo, if known. */
+  imageUri?: string;
 }
 
 function getStatusMessage(order: IOrderData, displayStatus: OrderDisplayStatus): string {
@@ -60,7 +61,7 @@ function getStatusMessage(order: IOrderData, displayStatus: OrderDisplayStatus):
   return 'Will be shipped soon';
 }
 
-export function OrderCard({ order, onPress }: OrderCardProps) {
+export function OrderCard({ order, onPress, imageUri }: OrderCardProps) {
   const colors = useColors();
   const displayStatus = normalizeOrderDisplayStatus(order.status);
   const status = getStatusStyle(displayStatus, colors);
@@ -105,7 +106,7 @@ export function OrderCard({ order, onPress }: OrderCardProps) {
         </View>
 
         <View style={[styles.body, { backgroundColor: colors.surfaceSecondary }]}>
-          <Image source={{ uri: DEFAULT_PRODUCT_IMAGE }} style={styles.productImg} />
+          <ImageWithPlaceholder uri={imageUri} style={styles.productImg} icon="package" />
           <View style={styles.productInfo}>
             <Text style={[styles.productName, { color: colors.textPrimary }]} numberOfLines={2}>
               {firstItem?.name ?? 'Order items'}

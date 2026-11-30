@@ -31,6 +31,7 @@ import {
   getDealerProducts,
   getDealerServices,
 } from '@services/dealer.service';
+import { getUnreadNotificationCount } from '@services/notification.service';
 import { getDealerOrderStats } from '@services/order.service';
 import { getDealerTestDrives } from '@services/testDrive.service';
 import {
@@ -59,6 +60,7 @@ type DealerStackParamList = {
   [DealerStackRoutes.ServiceBookings]: undefined;
   [DealerStackRoutes.DealerOrderDetail]: { orderId: string };
   [DealerStackRoutes.NotificationSettings]: undefined;
+  [DealerStackRoutes.DealerNotifications]: undefined;
 };
 
 type DealerDashboardNavigationProp = CompositeNavigationProp<
@@ -90,6 +92,7 @@ export function DealerDashboardScreen() {
   const [orderCount, setOrderCount] = useState(0);
   const [revenueMtd, setRevenueMtd] = useState(0);
   const [lowStockCount, setLowStockCount] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const resolvedDealerType = (dealerType ?? 'Automobile Showroom') as DealerType;
   const revenueIllustration =
@@ -161,6 +164,7 @@ export function DealerDashboardScreen() {
   useFocusEffect(
     useCallback(() => {
       void fetchDashboardData();
+      void getUnreadNotificationCount().then(setUnreadNotifications);
       if (canAccessDealerApis) {
         void loadDealerBookings();
       }
@@ -297,13 +301,17 @@ export function DealerDashboardScreen() {
               style={styles.headerIconBtn}
               onPress={() => {
                 lightHaptic();
-                navigation.navigate(DealerStackRoutes.NotificationSettings);
+                navigation.navigate(DealerStackRoutes.DealerNotifications);
               }}
             >
               <Feather name="bell" size={19} color={colors.headerForeground} />
-              <View style={styles.redBadge}>
-                <Text style={styles.redBadgeText}>3</Text>
-              </View>
+              {unreadNotifications > 0 ? (
+                <View style={styles.redBadge}>
+                  <Text style={styles.redBadgeText}>
+                    {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
             <Pressable
               style={[styles.openStatusBtn, { borderColor: 'rgba(255,255,255,0.28)' }]}

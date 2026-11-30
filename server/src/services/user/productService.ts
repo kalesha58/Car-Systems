@@ -50,6 +50,16 @@ export interface IProductWithDealer {
   tags?: string[];
   status: string;
   deliveryTimeMinutes?: number;
+  returnPolicy?: string;
+  returnable?: boolean;
+  returnDays?: number;
+  deliveryChargeType?: 'free' | 'paid';
+  deliveryCharge?: number;
+  productKind?: 'helmet' | 'riding_gear' | 'spare_part';
+  gearType?: string;
+  attributes?: Record<string, string | string[] | number>;
+  sizeStock?: Array<{ size: string; stock: number }>;
+  colors?: string[];
   isSparePart?: boolean;
   batteryTypeId?: string;
   batteryTypeName?: string;
@@ -150,6 +160,16 @@ const productToIProductWithDealer = async (
     tags: productDoc.tags || [],
     status: productDoc.status,
     deliveryTimeMinutes: productDoc.deliveryTimeMinutes,
+    returnPolicy: productDoc.returnPolicy,
+    returnable: productDoc.returnable,
+    returnDays: productDoc.returnDays,
+    deliveryChargeType: productDoc.deliveryChargeType,
+    deliveryCharge: productDoc.deliveryCharge,
+    productKind: productDoc.productKind,
+    gearType: productDoc.gearType,
+    attributes: productDoc.attributes,
+    sizeStock: productDoc.sizeStock,
+    colors: productDoc.colors,
     isSparePart: productDoc.isSparePart,
     batteryTypeId: productDoc.batteryTypeId,
     batteryTypeName: await resolveBatteryTypeName(productDoc.batteryTypeId),
@@ -264,6 +284,16 @@ export const getAllProductsForUsers = async (
           tags: productDoc.tags || [],
           status: productDoc.status,
           deliveryTimeMinutes: productDoc.deliveryTimeMinutes,
+          returnPolicy: productDoc.returnPolicy,
+          returnable: productDoc.returnable,
+          returnDays: productDoc.returnDays,
+          deliveryChargeType: productDoc.deliveryChargeType,
+          deliveryCharge: productDoc.deliveryCharge,
+          productKind: productDoc.productKind,
+          gearType: productDoc.gearType,
+          attributes: productDoc.attributes,
+          sizeStock: productDoc.sizeStock,
+          colors: productDoc.colors,
           isSparePart: productDoc.isSparePart,
           averageRating: productDoc.averageRating ?? 0,
           reviewCount: productDoc.reviewCount ?? 0,

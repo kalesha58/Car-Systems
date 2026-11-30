@@ -28,6 +28,17 @@ export interface IProductDocument extends Document {
   emissionStandard?: string;
   fitsYear?: string;
   returnPolicy?: string;
+  returnable?: boolean;
+  returnDays?: number;
+  deliveryChargeType?: 'free' | 'paid';
+  deliveryCharge?: number;
+  /** Helmet / riding gear details, checked against data/productSpecConfig.ts */
+  productKind?: 'helmet' | 'riding_gear' | 'spare_part';
+  gearType?: string;
+  attributes?: Record<string, string | string[] | number>;
+  /** Stock per size; when present, `stock` is their total. */
+  sizeStock?: Array<{ size: string; stock: number }>;
+  colors?: string[];
   commissionPercentage?: number;
   averageRating: number;
   reviewCount: number;
@@ -127,6 +138,48 @@ const productSchema = new Schema<IProductDocument>(
     returnPolicy: {
       type: String,
       trim: true,
+    },
+    returnable: {
+      type: Boolean,
+    },
+    returnDays: {
+      type: Number,
+      min: 1,
+      max: 60,
+    },
+    deliveryChargeType: {
+      type: String,
+      enum: ['free', 'paid'],
+    },
+    deliveryCharge: {
+      type: Number,
+      min: 0,
+    },
+    productKind: {
+      type: String,
+      enum: ['helmet', 'riding_gear', 'spare_part'],
+      index: true,
+    },
+    gearType: {
+      type: String,
+      trim: true,
+    },
+    attributes: {
+      type: Schema.Types.Mixed,
+    },
+    sizeStock: {
+      type: [
+        {
+          _id: false,
+          size: { type: String, required: true, trim: true },
+          stock: { type: Number, required: true, min: 0 },
+        },
+      ],
+      default: undefined,
+    },
+    colors: {
+      type: [String],
+      default: undefined,
     },
     batteryTypeId: {
       type: String,

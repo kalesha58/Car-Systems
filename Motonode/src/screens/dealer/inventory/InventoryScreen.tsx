@@ -2,21 +2,18 @@ import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   Alert,
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   TextInput,
   View,
-  Image,
   ScrollView,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
 import { DealerStackRoutes, DealerTabRoutes } from '@constants/routes';
@@ -31,6 +28,7 @@ import {
 import { useDealer } from '@context/index';
 import { useColors } from '@hooks/useColors';
 import { useDealerOnboardingStatus } from '@hooks/useDealerOnboardingStatus';
+import { useTabBarBottomPadding } from '@hooks/useTabBarBottomPadding';
 import {
   deleteDealerProduct,
   deleteDealerService,
@@ -56,6 +54,7 @@ import {
   getVehicleImage,
 } from '@utils/displayMappers';
 import { lightHaptic } from '@utils/haptics';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type DealerTabParamList = {
   [DealerTabRoutes.Dashboard]: undefined;
@@ -73,6 +72,7 @@ type DealerStackParamList = {
   [DealerStackRoutes.VehicleForm]: { id?: string };
   [DealerStackRoutes.ServiceForm]: { id?: string };
   [DealerStackRoutes.NotificationSettings]: undefined;
+  [DealerStackRoutes.ManageSlots]: { serviceId: string; serviceName?: string };
 };
 
 type InventoryNavigationProp = CompositeNavigationProp<
@@ -94,7 +94,6 @@ const VEHICLE_STATUS: Record<string, { label: string; color: string }> = {
 
 export function InventoryScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation<InventoryNavigationProp>();
   const { capabilities } = useDealer();
   const { status, canAccessDealerApis, isPending } = useDealerOnboardingStatus();
@@ -173,7 +172,9 @@ export function InventoryScreen() {
     }, [fetchInventory]),
   );
   
-  const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
+  // The dealer tab bar floats over the bottom of the screen, so the banner and FAB sit above it.
+  const tabBarOffset = useTabBarBottomPadding(0);
+  const [ctaHeight, setCtaHeight] = useState(96);
 
   const tabs = [
     capabilities.hasProducts && { key: 'products', label: 'Products', count: products.length },
@@ -399,10 +400,7 @@ export function InventoryScreen() {
 
     return (
       <View style={[styles.itemCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Image
-          source={{ uri: getVehicleImage(item) }}
-          style={styles.itemImage}
-        />
+        <ImageWithPlaceholder uri={getVehicleImage(item)} style={styles.itemImage} icon="truck" />
 
         <View style={styles.itemInfo}>
           <Text style={[styles.itemName, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -458,10 +456,7 @@ export function InventoryScreen() {
 
     return (
       <View style={[styles.itemCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Image
-          source={{ uri: getServiceImage(item) }}
-          style={styles.itemImage}
-        />
+        <ImageWithPlaceholder uri={getServiceImage(item)} style={styles.itemImage} icon="tool" />
 
         <View style={styles.itemInfo}>
           <Text style={[styles.itemName, { color: colors.textPrimary }]} numberOfLines={1}>
@@ -496,6 +491,21 @@ export function InventoryScreen() {
           </Text>
 
           <View style={styles.itemActions}>
+            {item.slotBookingEnabled ? (
+              <Pressable
+                style={[styles.actionIcon, { borderColor: colors.border, backgroundColor: colors.muted }]}
+                onPress={() => {
+                  lightHaptic();
+                  navigation.navigate(DealerStackRoutes.ManageSlots, {
+                    serviceId,
+                    serviceName: item.name,
+                  });
+                }}
+                accessibilityLabel="Time slots"
+              >
+                <Feather name="clock" size={14} color={colors.icon} />
+              </Pressable>
+            ) : null}
             <Pressable
               style={[styles.actionIcon, { borderColor: '#E60012', backgroundColor: '#F2F2F2' }]}
               onPress={() => {
@@ -666,7 +676,7 @@ export function InventoryScreen() {
           if (activeTab === 'vehicles') return getVehicleId(item as IDealerVehicle);
           return getServiceId(item as IService);
         }}
-        contentContainerStyle={[styles.list, { paddingBottom: bottomPad + 110 }]}
+        contentContainerStyle={[styles.list, { paddingBottom: tabBarOffset + ctaHeight + 72 }]}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => fetchInventory(true)} />
@@ -713,7 +723,13 @@ export function InventoryScreen() {
       />
 
       {/* Floating Action Button (FAB) + Prompt Banner */}
-      <View style={[styles.bottomCTAContainer, { backgroundColor: '#F2F2F2', borderTopColor: colors.border }]}>
+      <View
+        style={[
+          styles.bottomCTAContainer,
+          { bottom: tabBarOffset, backgroundColor: colors.muted, borderTopColor: colors.border },
+        ]}
+        onLayout={(e) => setCtaHeight(e.nativeEvent.layout.height)}
+      >
         <View style={styles.ctaLeft}>
           <View style={styles.ctaIconBox}>
             <Feather name="box" size={18} color={colors.icon} />
@@ -731,7 +747,10 @@ export function InventoryScreen() {
       </View>
 
       {/* FAB */}
-      <Pressable style={styles.fabBtn} onPress={handleAddNew}>
+      <Pressable
+        style={[styles.fabBtn, { bottom: tabBarOffset + ctaHeight + 12 }]}
+        onPress={handleAddNew}
+      >
         <Feather name="plus" size={24} color="#ffffff" />
       </Pressable>
 
@@ -920,7 +939,6 @@ const styles = StyleSheet.create({
   fabBtn: {
     position: 'absolute',
     right: 16,
-    bottom: 80,
     width: 48,
     height: 48,
     borderRadius: 24,

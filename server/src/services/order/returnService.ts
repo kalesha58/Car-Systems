@@ -1,6 +1,8 @@
 import { Order, IOrderDocument, OrderStatus } from '../../models/Order';
 import { ReturnRequest, IReturnRequestDocument } from '../../models/ReturnRequest';
 import { OrderStatusLog } from '../../models/OrderStatusLog';
+import { Product } from '../../models/Product';
+import { resolveReturnPolicy } from '../../utils/productPolicies';
 import { NotFoundError, AppError } from '../../utils/errorHandler';
 import { logger } from '../../utils/logger';
 
@@ -48,6 +50,43 @@ const logStatusChange = async (
 };
 
 /**
+ * Enforce each product's return policy: every item must be returnable, and the request must fall
+ * inside the shortest return window among the items (counted from delivery).
+ */
+const assertOrderIsReturnable = async (order: IOrderDocument): Promise<void> => {
+  const productIds = order.items.map(item => item.productId);
+  const products = await Product.find({ _id: { $in: productIds } });
+  const byId = new Map(products.map(p => [String(p._id), p]));
+
+  const blocked: string[] = [];
+  let windowDays: number | undefined;
+  for (const item of order.items) {
+    const product = byId.get(String(item.productId));
+    if (!product) continue; // deleted product: nothing to enforce against
+    const policy = resolveReturnPolicy(product);
+    if (!policy.returnable) {
+      blocked.push(item.name);
+    } else if (policy.returnDays) {
+      windowDays = windowDays === undefined ? policy.returnDays : Math.min(windowDays, policy.returnDays);
+    }
+  }
+
+  if (blocked.length > 0) {
+    throw new AppError(`These items cannot be returned: ${blocked.join(', ')}`, 400);
+  }
+
+  if (windowDays !== undefined) {
+    const deliveredLog = await OrderStatusLog.findOne({ orderId: String(order._id), newStatus: 'DELIVERED' })
+      .sort({ timestamp: -1 });
+    const deliveredAt = deliveredLog?.timestamp ?? order.updatedAt;
+    const deadline = new Date(deliveredAt.getTime() + windowDays * 24 * 60 * 60 * 1000);
+    if (Date.now() > deadline.getTime()) {
+      throw new AppError(`The ${windowDays}-day return window for this order has ended`, 400);
+    }
+  }
+};
+
+/**
  * Request return
  */
 export const requestReturn = async (
@@ -76,6 +115,8 @@ export const requestReturn = async (
     if (order.returnRequest) {
       throw new AppError('Return request already exists for this order', 400);
     }
+
+    await assertOrderIsReturnable(order);
 
     const previousStatus = order.status;
     order.status = 'RETURN_REQUESTED';

@@ -5,28 +5,39 @@ import { ConfirmModal } from '@components/ConfirmModal/ConfirmModal';
 import { Input } from '@components/Input/Input';
 import { Modal } from '@components/Modal/Modal';
 import { Select } from '@components/Select';
+import { SortOrderControls } from '@components/SortOrderControls/SortOrderControls';
 import { Table } from '@components/Table/Table';
 import {
   createProductBrand,
   deleteProductBrand,
   getProductBrands,
-  updateProductBrand,
   type IProductBrand,
+  PRODUCT_BRAND_GROUP_OPTIONS,
+  type ProductBrandGroup,
+  updateProductBrand,
 } from '@services/productBrandService';
 import { useToastStore } from '@store/toastStore';
 import { useTheme } from '@theme/ThemeContext';
 import { extractErrorMessage } from '@utils/errorHandler';
+import { moveSortableItem, sortBySortOrderThenName } from '@utils/reorderSortableItems';
 import { Package, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
-import { SortOrderControls } from '@components/SortOrderControls/SortOrderControls';
-import { moveSortableItem, sortBySortOrderThenName } from '@utils/reorderSortableItems';
 
 interface IProductBrandFormData {
   name: string;
   status: 'active' | 'inactive';
   sortOrder: number;
+  groups: ProductBrandGroup[];
 }
+
+type GroupTab = 'all' | ProductBrandGroup;
+
+const groupLabel = (g: ProductBrandGroup) =>
+  PRODUCT_BRAND_GROUP_OPTIONS.find((o) => o.value === g)?.label ?? g;
+
+/** Brands with no group are general brands. */
+const brandGroups = (b: IProductBrand): ProductBrandGroup[] =>
+  b.groups && b.groups.length ? b.groups : ['general'];
 
 export const ProductBrandsPage = () => {
   const { theme } = useTheme();
@@ -41,7 +52,9 @@ export const ProductBrandsPage = () => {
     name: '',
     status: 'active',
     sortOrder: 0,
+    groups: ['general'],
   });
+  const [groupTab, setGroupTab] = useState<GroupTab>('all');
 
   const fetchProductBrands = useCallback(async () => {
     try {
@@ -60,8 +73,11 @@ export const ProductBrandsPage = () => {
   }, [fetchProductBrands]);
 
   const sortedBrands = useMemo(
-    () => sortBySortOrderThenName(productBrands),
-    [productBrands],
+    () =>
+      sortBySortOrderThenName(productBrands).filter(
+        (b) => groupTab === 'all' || brandGroups(b).includes(groupTab),
+      ),
+    [productBrands, groupTab],
   );
 
   const handleMove = async (index: number, direction: 'up' | 'down') => {
@@ -84,7 +100,12 @@ export const ProductBrandsPage = () => {
 
   const openCreate = () => {
     setEditing(null);
-    setFormData({ name: '', status: 'active', sortOrder: 0 });
+    setFormData({
+      name: '',
+      status: 'active',
+      sortOrder: 0,
+      groups: groupTab === 'all' ? ['general'] : [groupTab],
+    });
     setShowModal(true);
   };
 
@@ -94,6 +115,7 @@ export const ProductBrandsPage = () => {
       name: item.name,
       status: item.status,
       sortOrder: item.sortOrder,
+      groups: brandGroups(item),
     });
     setShowModal(true);
   };
@@ -101,6 +123,10 @@ export const ProductBrandsPage = () => {
   const handleSubmit = async () => {
     if (!formData.name.trim()) {
       showToast('Name is required', 'error');
+      return;
+    }
+    if (formData.groups.length === 0) {
+      showToast('Pick at least one group', 'error');
       return;
     }
 
@@ -145,11 +171,40 @@ export const ProductBrandsPage = () => {
         </Button>
       </div>
 
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+        {(['all', ...PRODUCT_BRAND_GROUP_OPTIONS.map((o) => o.value)] as GroupTab[]).map((tab) => {
+          const active = groupTab === tab;
+          const count =
+            tab === 'all'
+              ? productBrands.length
+              : productBrands.filter((b) => brandGroups(b).includes(tab)).length;
+          return (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setGroupTab(tab)}
+              style={{
+                padding: '6px 14px',
+                borderRadius: 999,
+                border: `1px solid ${active ? theme.colors.primary : theme.colors.border}`,
+                background: active ? theme.colors.primary : 'transparent',
+                color: active ? '#fff' : theme.colors.text,
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              {tab === 'all' ? 'All' : groupLabel(tab)} ({count})
+            </button>
+          );
+        })}
+      </div>
+
       <Card>
         <Table
           loading={loading}
           columns={[
             { key: 'name', header: 'Name' },
+            { key: 'groupsLabel', header: 'Used for' },
             { key: 'status', header: 'Status' },
             { key: 'sortOrder', header: 'Sort Order' },
             { key: 'products', header: 'Products' },
@@ -159,6 +214,7 @@ export const ProductBrandsPage = () => {
           data={sortedBrands.map((item, index) => ({
             ...item,
             products: item.products ?? 0,
+            groupsLabel: brandGroups(item).map(groupLabel).join(', '),
             reorder: (
               <SortOrderControls
                 index={index}
@@ -194,6 +250,33 @@ export const ProductBrandsPage = () => {
             onChange={(value) => setFormData({ ...formData, name: value })}
             placeholder="e.g. Castrol"
           />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: theme.colors.text }}>
+              Used for
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {PRODUCT_BRAND_GROUP_OPTIONS.map((opt) => (
+                <label
+                  key={opt.value}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, color: theme.colors.text, cursor: 'pointer' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={formData.groups.includes(opt.value)}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        groups: e.target.checked
+                          ? [...formData.groups, opt.value]
+                          : formData.groups.filter((g) => g !== opt.value),
+                      })
+                    }
+                  />
+                  {opt.label}
+                </label>
+              ))}
+            </div>
+          </div>
           <Select
             label="Status"
             value={formData.status}

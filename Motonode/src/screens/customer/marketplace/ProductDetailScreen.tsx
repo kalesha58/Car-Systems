@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  FlatList,
   Image,
   Platform,
   Pressable,
@@ -13,6 +14,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { ImageViewerModal } from '@components/marketplace/ImageViewerModal';
 import { CustomerStackRoutes } from '@constants/routes';
 import { useAuth, useCart, useWishlist, useToast } from '@context/index';
 import { useColors } from '@hooks/useColors';
@@ -27,6 +29,10 @@ import { requireAccount } from '@utils/requireAccount';
 import { ChromeHeader } from '@components/common';
 import { ProductDetailSkeleton } from '@components/loaders';
 import { ProductReviewsSection, StarRating } from '@components/reviews';
+import { formatDeliveryTime } from '@utils/productDelivery';
+import { cartLineKey, productNeedsSize } from '@context/index';
+import { getProductSpecs, specFieldsFor } from '@services/productSpec.service';
+import type { IProductKindSpec } from '../../../types/productSpec';
 
 type CustomerStackParamList = {
   [CustomerStackRoutes.CustomerTabs]: undefined;
@@ -44,12 +50,30 @@ type ProductDetailScreenProps = NativeStackScreenProps<
   typeof CustomerStackRoutes.ProductDetail
 >;
 
-function formatDeliveryLabel(deliveryTimeMinutes?: number): string {
-  if (!deliveryTimeMinutes || deliveryTimeMinutes <= 0) return '2-4 Days Delivery';
-  const days = Math.max(1, Math.round(deliveryTimeMinutes / (24 * 60)));
-  if (days === 1) return 'Within 1 day';
-  return `Within ${days} days`;
+/**
+ * Short return label from the dealer's return settings. Mirrors the server rule in
+ * server/src/utils/productPolicies.ts: structured fields first, then the older free-text policy,
+ * where an empty or "no return" policy means not returnable.
+ */
+function getReturnLabel(product: IProduct): { returnable: boolean; label: string } {
+  if (product.returnable === false) return { returnable: false, label: 'No Returns' };
+  if (product.returnable === true) {
+    return {
+      returnable: true,
+      label: product.returnDays ? `${product.returnDays} Days Return` : 'Returns Accepted',
+    };
+  }
+  const text = product.returnPolicy?.trim() ?? '';
+  if (!text || /\b(no|non)[\s-]*return|not\s+returnable/i.test(text)) {
+    return { returnable: false, label: 'No Returns' };
+  }
+  const days = text.match(/(\d+)\s*-?\s*days?/i);
+  if (days) {
+    return { returnable: true, label: `${days[1]} Days Return` };
+  }
+  return { returnable: true, label: 'Returns Accepted' };
 }
+
 
 export function ProductDetailScreen({ route, navigation }: ProductDetailScreenProps) {
   const colors = useColors();
@@ -128,10 +152,21 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
   }, [product?.id, product?.dealerId]);
 
   const productId = product ? getProductId(product) : id;
-  const cartItem = items.find((i) => getProductId(i.product) === productId);
+  const [selectedSize, setSelectedSize] = useState<string | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
+  const [specs, setSpecs] = useState<IProductKindSpec[]>([]);
+  useEffect(() => {
+    void getProductSpecs().then(setSpecs);
+  }, []);
+  const lineKey = product ? cartLineKey({ product, size: selectedSize ?? undefined }) : productId;
+  const cartItem = items.find((i) => cartLineKey(i) === lineKey);
   const inCart = !!cartItem;
   const [localQty, setLocalQty] = useState(cartItem ? cartItem.quantity : 1);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [imagePanel, setImagePanel] = useState({ width: 0, height: 0 });
+  const imagePanelWidth = imagePanel.width;
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const imagePagerRef = useRef<FlatList<string>>(null);
 
   useEffect(() => {
     setLocalQty(cartItem ? cartItem.quantity : 1);
@@ -158,6 +193,14 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
     );
   }
 
+  const returnInfo = getReturnLabel(product);
+  const deliveryChargeLabel =
+    product.deliveryChargeType === 'free'
+      ? 'Free Delivery'
+      : product.deliveryChargeType === 'paid' && product.deliveryCharge
+        ? `₹${product.deliveryCharge} Delivery`
+        : 'Delivery';
+
   const discount = Math.round(product.discountPercentage ?? 0);
   const averageRating = ratingOverride?.averageRating ?? product.averageRating ?? 0;
   const reviewCount = ratingOverride?.reviewCount ?? product.reviewCount ?? 0;
@@ -173,10 +216,10 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
       const nextQty = localQty - 1;
       setLocalQty(nextQty);
       if (inCart) {
-        updateQuantity(productId, nextQty);
+        updateQuantity(lineKey, nextQty);
       }
     } else if (localQty === 1 && inCart) {
-      updateQuantity(productId, 0);
+      updateQuantity(lineKey, 0);
       setLocalQty(1);
     }
   };
@@ -186,7 +229,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
     const nextQty = localQty + 1;
     setLocalQty(nextQty);
     if (inCart) {
-      updateQuantity(productId, nextQty);
+      updateQuantity(lineKey, nextQty);
     }
   };
 
@@ -194,20 +237,36 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
     if (!requireAccount(user, logout, 'add items to your cart')) {
       return;
     }
-    successHaptic();
-    addItem(product);
-    if (localQty > 1) {
-      updateQuantity(productId, localQty);
+    if (needsSize && !selectedSize) {
+      showToast('Please choose a size first', 'error');
+      return;
     }
-    showToast(`${product.name} added to cart!`, 'success');
+    successHaptic();
+    addItem(product, {
+      size: selectedSize ?? undefined,
+      color: selectedColor ?? undefined,
+      quantity: localQty,
+    });
+    showToast(
+      `${product.name}${selectedSize ? ` (size ${selectedSize})` : ''} added to cart!`,
+      'success',
+    );
   };
 
-  const benefits = [
-    "Stronger oil film for maximum engine performance",
-    "Reduced engine wear across various driving conditions",
-    "Improved engine efficiency",
-    "Excellent low temperature performance"
-  ];
+  // Helmet / riding gear: sizes in stock, colours and details grouped for display.
+  const needsSize = productNeedsSize(product);
+  const kindSpec = specs.find((s) => s.kind === product.productKind);
+  const gearLabel = kindSpec?.gearTypes?.find((g) => g.id === product.gearType)?.label;
+  const specSections = (['safety', 'features', 'specs'] as const).map((section) => ({
+    section,
+    title: section === 'safety' ? 'Safety' : section === 'features' ? 'Features' : 'Specifications',
+    rows: (kindSpec ? specFieldsFor(kindSpec, product.gearType) : [])
+      .filter((f) => f.section === section && product.attributes?.[f.key] !== undefined)
+      .map((f) => {
+        const v = product.attributes![f.key];
+        return { label: f.label, value: Array.isArray(v) ? v.join(', ') : `${v}${f.unit ? ` ${f.unit}` : ''}` };
+      }),
+  }));
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -261,6 +320,7 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
                 onPress={() => {
                   lightHaptic();
                   setActiveImageIndex(idx);
+                  imagePagerRef.current?.scrollToIndex({ index: idx, animated: true });
                 }}
               >
                 <Image source={{ uri: imgUri }} style={styles.thumbnailImg} resizeMode="cover" />
@@ -270,10 +330,38 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
           ) : null}
 
           {/* Main Product Image Panel */}
-          <View style={[styles.mainImagePanel, { backgroundColor: colors.muted }]}>
-            {productImages[activeImageIndex] ? (
-              <Image source={{ uri: productImages[activeImageIndex] }} style={styles.productImage} resizeMode="cover" />
-            ) : (
+          <View
+            style={[styles.mainImagePanel, { backgroundColor: colors.muted }]}
+            onLayout={(e) =>
+              setImagePanel({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })
+            }
+          >
+            {productImages.length > 0 && imagePanelWidth > 0 ? (
+              // Swipe left/right between photos; tap to open the full-screen zoom viewer.
+              <FlatList
+                ref={imagePagerRef}
+                style={StyleSheet.absoluteFill}
+                data={productImages}
+                keyExtractor={(uri, i) => `${i}-${uri}`}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                getItemLayout={(_, i) => ({ length: imagePanelWidth, offset: imagePanelWidth * i, index: i })}
+                onMomentumScrollEnd={(e) =>
+                  setActiveImageIndex(Math.round(e.nativeEvent.contentOffset.x / imagePanelWidth))
+                }
+                renderItem={({ item }) => (
+                  <Pressable
+                    style={{ width: imagePanelWidth, height: imagePanel.height }}
+                    onPress={() => setViewerOpen(true)}
+                    accessibilityLabel="Open photo"
+                    accessibilityHint="Opens the photo full screen with zoom"
+                  >
+                    <Image source={{ uri: item }} style={styles.productImage} resizeMode="cover" />
+                  </Pressable>
+                )}
+              />
+            ) : productImages.length > 0 ? null : (
               <OrderItemThumbnail iconSize={48} style={styles.productImage} />
             )}
             {discount > 0 && (
@@ -286,8 +374,24 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
               <Text style={styles.pageIndicatorText}>{activeImageIndex + 1} / {productImages.length}</Text>
             </View>
             ) : null}
+            {productImages.length > 0 ? (
+              <View style={styles.zoomHint} pointerEvents="none">
+                <Feather name="maximize-2" size={12} color="#fff" />
+              </View>
+            ) : null}
           </View>
         </View>
+
+        <ImageViewerModal
+          visible={viewerOpen}
+          images={productImages}
+          initialIndex={activeImageIndex}
+          onClose={(lastIndex) => {
+            setViewerOpen(false);
+            setActiveImageIndex(lastIndex);
+            imagePagerRef.current?.scrollToIndex({ index: lastIndex, animated: false });
+          }}
+        />
 
         <View style={[styles.content, { backgroundColor: colors.background }]}>
           {/* Brand & Name */}
@@ -339,11 +443,15 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
 
             <View style={styles.trustBadge}>
               <View style={[styles.trustIconWrapper, { backgroundColor: colors.background }]}>
-                <Feather name="refresh-cw" size={16} color={colors.icon} />
+                <Feather
+                  name={returnInfo.returnable ? 'refresh-cw' : 'x-circle'}
+                  size={16}
+                  color={colors.icon}
+                />
               </View>
               <View>
-                <Text style={[styles.trustTitle, { color: colors.textPrimary }]}>Easy Returns</Text>
-                <Text style={[styles.trustSub, { color: colors.textSecondary }]}>7 Days Return</Text>
+                <Text style={[styles.trustTitle, { color: colors.textPrimary }]}>Returns</Text>
+                <Text style={[styles.trustSub, { color: colors.textSecondary }]}>{returnInfo.label}</Text>
               </View>
             </View>
 
@@ -352,13 +460,19 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
                 <Feather name="truck" size={16} color={colors.icon} />
               </View>
               <View>
-                <Text style={[styles.trustTitle, { color: colors.textPrimary }]}>Fast Delivery</Text>
+                <Text style={[styles.trustTitle, { color: colors.textPrimary }]}>{deliveryChargeLabel}</Text>
                 <Text style={[styles.trustSub, { color: colors.textSecondary }]}>
-                  {formatDeliveryLabel(product.deliveryTimeMinutes)}
+                  {formatDeliveryTime(product.deliveryTimeMinutes) ?? 'Time not set'}
                 </Text>
               </View>
             </View>
           </View>
+
+          {product.returnPolicy?.trim() ? (
+            <Text style={[styles.returnPolicyText, { color: colors.textSecondary }]}>
+              Return policy: {product.returnPolicy.trim()}
+            </Text>
+          ) : null}
 
           {/* Clickable Dealer Card */}
           <Pressable
@@ -375,22 +489,113 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
             <Feather name="chevron-right" size={18} color={colors.textSecondary} />
           </Pressable>
 
+          {/* Size & colour (helmets / riding gear) */}
+          {needsSize ? (
+            <View style={styles.variantBlock}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                Select size{selectedSize ? `: ${selectedSize}` : ''}
+              </Text>
+              <View style={styles.variantRow}>
+                {(product.sizeStock ?? []).map((row) => {
+                  const soldOut = row.stock <= 0;
+                  const selected = selectedSize === row.size;
+                  return (
+                    <Pressable
+                      key={row.size}
+                      disabled={soldOut}
+                      onPress={() => {
+                        lightHaptic();
+                        setSelectedSize(row.size);
+                      }}
+                      style={[
+                        styles.variantChip,
+                        {
+                          borderColor: selected ? '#E60012' : colors.border,
+                          backgroundColor: selected ? '#E60012' : colors.card,
+                          opacity: soldOut ? 0.4 : 1,
+                        },
+                      ]}
+                      accessibilityLabel={`Size ${row.size}${soldOut ? ', sold out' : ''}`}
+                    >
+                      <Text style={[styles.variantText, { color: selected ? '#fff' : colors.textPrimary }]}>
+                        {row.size}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {selectedSize ? (
+                <Text style={[styles.variantHint, { color: colors.textSecondary }]}>
+                  {(() => {
+                    const left = product.sizeStock?.find((r) => r.size === selectedSize)?.stock ?? 0;
+                    return left <= 3 ? `Only ${left} left in this size` : 'In stock';
+                  })()}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {product.colors?.length ? (
+            <View style={styles.variantBlock}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                Colour{selectedColor ? `: ${selectedColor}` : ''}
+              </Text>
+              <View style={styles.variantRow}>
+                {product.colors.map((color) => {
+                  const selected = selectedColor === color;
+                  return (
+                    <Pressable
+                      key={color}
+                      onPress={() => {
+                        lightHaptic();
+                        setSelectedColor(selected ? null : color);
+                      }}
+                      style={[
+                        styles.variantChip,
+                        {
+                          borderColor: selected ? '#E60012' : colors.border,
+                          backgroundColor: selected ? '#E60012' : colors.card,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.variantText, { color: selected ? '#fff' : colors.textPrimary }]}>
+                        {color}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
           {/* Description Section */}
           <Text style={[styles.sectionTitle, { color: colors.textPrimary, marginTop: 24 }]}>Description</Text>
           <Text style={[styles.description, { color: colors.textSecondary }]}>
             {product.description ?? 'No description available.'}
           </Text>
 
-          {/* Key Benefits */}
-          <View style={[styles.benefitsCard, { borderColor: colors.border }]}>
-            <Text style={[styles.benefitsTitle, { color: colors.textPrimary }]}>Key Benefits</Text>
-            {benefits.map((benefit, index) => (
-              <View key={index} style={styles.benefitRow}>
-                <Feather name="check-circle" size={14} color="#FF1A1A" style={{ marginTop: 1 }} />
-                <Text style={[styles.benefitText, { color: colors.textSecondary }]}>{benefit}</Text>
+          {/* Helmet / riding gear details */}
+          {specSections
+            .filter((sec) => sec.rows.length > 0 && sec.section !== 'specs')
+            .map((sec) => (
+              <View key={sec.section} style={[styles.benefitsCard, { borderColor: colors.border }]}>
+                <Text style={[styles.benefitsTitle, { color: colors.textPrimary }]}>{sec.title}</Text>
+                {sec.rows.map((row) => (
+                  <View key={row.label} style={styles.benefitRow}>
+                    <Feather
+                      name={sec.section === 'safety' ? 'shield' : 'check-circle'}
+                      size={14}
+                      color="#FF1A1A"
+                      style={{ marginTop: 1 }}
+                    />
+                    <Text style={[styles.benefitText, { color: colors.textSecondary }]}>
+                      <Text style={{ color: colors.textPrimary }}>{row.label}: </Text>
+                      {row.value}
+                    </Text>
+                  </View>
+                ))}
               </View>
             ))}
-          </View>
 
           {/* Specifications */}
           <View style={styles.specsHeader}>
@@ -404,6 +609,9 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
           {/* Specifications List — shown for any product with spec data */}
           {(() => {
             const specs: Array<{ label: string; value: string }> = [];
+            // Helmet / riding gear specifications
+            if (gearLabel) specs.push({ label: 'Type', value: gearLabel });
+            specSections.find((sec) => sec.section === 'specs')?.rows.forEach((row) => specs.push(row));
             // Spare part specifics
             if (product.vehicleBrandName) specs.push({ label: 'Compatible Brand', value: product.vehicleBrandName });
             if (product.vehicleModelName) specs.push({ label: 'Compatible Model', value: product.vehicleModelName });
@@ -531,6 +739,12 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
 }
 
 const styles = StyleSheet.create({
+  variantBlock: { marginTop: 18 },
+  variantRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  variantChip: { minWidth: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, alignItems: 'center' },
+  variantText: { fontSize: 13, fontFamily: 'Inter_700Bold' },
+  variantHint: { fontSize: 12, marginTop: 6 },
+  returnPolicyText: { fontSize: 12, lineHeight: 18, marginTop: 10 },
   container: { flex: 1 },
   centered: { alignItems: 'center', justifyContent: 'center' },
   header: {
@@ -607,6 +821,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   pageIndicatorText: { color: '#fff', fontSize: 10, fontFamily: 'Inter_600SemiBold' },
+  zoomHint: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   content: { paddingHorizontal: 16, paddingTop: 16 },
   brand: { fontSize: 13, fontFamily: 'Inter_600SemiBold', marginBottom: 4 },
   name: { fontSize: 20, fontFamily: 'Inter_700Bold', lineHeight: 28, marginBottom: 8 },

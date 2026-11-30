@@ -33,6 +33,9 @@ import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getProductId, getServiceId } from '@utils/displayMappers';
 import { successHaptic, lightHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
+import { getAvailableCoupons, type IAvailableCoupon } from '@services/coupon.service';
+import { productNeedsSize } from '@context/index';
 
 const { width } = Dimensions.get('window');
 
@@ -67,6 +70,17 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'shop' | 'services' | 'about' | 'reviews'>('shop');
+  const [promoCoupon, setPromoCoupon] = useState<IAvailableCoupon | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getAvailableCoupons().then((list) => {
+      if (!cancelled) setPromoCoupon(list[0] ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [isFollowed, setIsFollowed] = useState(false);
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
@@ -115,6 +129,12 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
   const dealerType = dealer?.dealerType ?? 'Auto Parts & Services Store';
   const dealerAddress = dealer?.address ?? dealer?.location ?? 'Address not available';
   const isOpen = dealer?.storeOpen !== false;
+
+  const storeHighlights = [
+    products.length > 0 && { icon: 'box', title: `${products.length}`, sub: 'Products' },
+    services.length > 0 && { icon: 'tool', title: `${services.length}`, sub: 'Services' },
+    services.some((svc) => svc.homeService) && { icon: 'home', title: 'Home', sub: 'Service' },
+  ].filter(Boolean) as Array<{ icon: string; title: string; sub: string }>;
 
   // Store-level rating rolled up from the per-product aggregates the API returns.
   const reviewedProducts = useMemo(
@@ -177,9 +197,11 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
         {/* Shopfront Banner image */}
         <View style={styles.bannerImageContainer}>
-          <Image
-            source={{ uri: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&auto=format&fit=crop&q=80' }}
+          <ImageWithPlaceholder
+            uri={dealer?.shopPhotos?.[0]?.url}
             style={styles.bannerImage}
+            icon="home"
+            iconSize={32}
           />
           <View style={styles.bannerOverlay} />
           
@@ -217,40 +239,20 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
           </View>
         </View>
 
-        {/* Circular Stats Row */}
-        <View style={styles.statsRow}>
-          <View style={styles.statBadge}>
-            <View style={[styles.statIconWrapper, { backgroundColor: '#EEF2F6' }]}>
-              <Feather name="shield" size={18} color={colors.primary} />
-            </View>
-            <Text style={[styles.statTitle, { color: colors.textPrimary }]}>100% Genuine</Text>
-            <Text style={[styles.statSub, { color: colors.textSecondary }]}>Products</Text>
+        {/* Store highlights — built from what this dealer actually offers */}
+        {storeHighlights.length > 0 ? (
+          <View style={styles.statsRow}>
+            {storeHighlights.map((h) => (
+              <View key={h.title} style={styles.statBadge}>
+                <View style={[styles.statIconWrapper, { backgroundColor: colors.muted }]}>
+                  <Feather name={h.icon} size={18} color={colors.primary} />
+                </View>
+                <Text style={[styles.statTitle, { color: colors.textPrimary }]}>{h.title}</Text>
+                <Text style={[styles.statSub, { color: colors.textSecondary }]}>{h.sub}</Text>
+              </View>
+            ))}
           </View>
-
-          <View style={styles.statBadge}>
-            <View style={[styles.statIconWrapper, { backgroundColor: '#EEF2F6' }]}>
-              <Feather name="refresh-cw" size={18} color={colors.primary} />
-            </View>
-            <Text style={[styles.statTitle, { color: colors.textPrimary }]}>7 Days</Text>
-            <Text style={[styles.statSub, { color: colors.textSecondary }]}>Easy Returns</Text>
-          </View>
-
-          <View style={styles.statBadge}>
-            <View style={[styles.statIconWrapper, { backgroundColor: '#EEF2F6' }]}>
-              <Feather name="truck" size={18} color={colors.primary} />
-            </View>
-            <Text style={[styles.statTitle, { color: colors.textPrimary }]}>Fast</Text>
-            <Text style={[styles.statSub, { color: colors.textSecondary }]}>Delivery</Text>
-          </View>
-
-          <View style={styles.statBadge}>
-            <View style={[styles.statIconWrapper, { backgroundColor: '#EEF2F6' }]}>
-              <Feather name="headphones" size={18} color={colors.primary} />
-            </View>
-            <Text style={[styles.statTitle, { color: colors.textPrimary }]}>Expert</Text>
-            <Text style={[styles.statSub, { color: colors.textSecondary }]}>Support</Text>
-          </View>
-        </View>
+        ) : null}
 
         {/* Tabs Selectors */}
         <View style={[styles.tabsRow, { borderBottomColor: colors.border }]}>
@@ -275,21 +277,24 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
 
         {activeTab === 'shop' && (
           <View style={{ padding: 16 }}>
-            {/* Promo coupon banner */}
-            <View style={styles.couponContainer}>
-              <View style={styles.couponLeft}>
-                <Text style={styles.couponTitle}>Flat 10% OFF</Text>
-                <Text style={styles.couponSub}>on all orders above ₹2,999</Text>
-              </View>
-              <View style={styles.couponRight}>
-                <View style={styles.codeContainer}>
-                  <Text style={styles.codeText}>HUB10</Text>
+            {/* Promo banner — only for a real active coupon from the admin panel */}
+            {promoCoupon ? (
+              <View style={styles.couponContainer}>
+                <View style={styles.couponLeft}>
+                  <Text style={styles.couponTitle}>
+                    {promoCoupon.type === 'percentage' ? `${promoCoupon.value}% OFF` : `Flat ₹${promoCoupon.value} OFF`}
+                  </Text>
+                  <Text style={styles.couponSub}>
+                    {promoCoupon.minSpend ? `on orders above ₹${promoCoupon.minSpend}` : 'on your order'}
+                  </Text>
                 </View>
-                <Pressable style={styles.copyBtn} onPress={() => successHaptic()}>
-                  <Text style={styles.copyBtnText}>Copy</Text>
-                </Pressable>
+                <View style={styles.couponRight}>
+                  <View style={styles.codeContainer}>
+                    <Text style={styles.codeText}>{promoCoupon.code}</Text>
+                  </View>
+                </View>
               </View>
-            </View>
+            ) : null}
 
             {/* Top Selling Products */}
             <View style={styles.sectionHeader}>
@@ -333,6 +338,10 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
                           return;
                         }
                         lightHaptic();
+                        if (productNeedsSize(product)) {
+                          navigation.navigate(CustomerStackRoutes.ProductDetail, { id: getProductId(product) });
+                          return;
+                        }
                         addItem(product);
                         showToast(`${product.name} added to cart!`, 'success');
                       }}
@@ -386,7 +395,7 @@ export function DealerStoreScreen({ route, navigation }: DealerStoreScreenProps)
           <View style={{ padding: 20 }}>
             <Text style={[styles.aboutTitle, { color: colors.textPrimary }]}>About Store</Text>
             <Text style={[styles.aboutText, { color: colors.textSecondary }]}>
-              {dealerName} is your one-stop destination for genuine auto parts, accessories and professional car care services. Quality you can trust, service you can rely on.
+              {dealerName} · {dealerType}
             </Text>
             <View style={[styles.divider, { backgroundColor: colors.divider }]} />
             <Text style={[styles.aboutTitle, { color: colors.textPrimary }]}>Store Location</Text>

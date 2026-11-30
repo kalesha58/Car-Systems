@@ -11,6 +11,8 @@ export interface IServiceSlotDocument extends Document {
   maxBookings: number;
   currentBookings: number;
   isAvailable: boolean;
+  /** Dealer closed this slot by hand. Kept separate from isAvailable, which tracks capacity. */
+  blockedByDealer?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -70,6 +72,10 @@ const serviceSlotSchema = new Schema<IServiceSlotDocument>(
       type: Boolean,
       default: true,
       index: true,
+    },
+    blockedByDealer: {
+      type: Boolean,
+      default: false,
     },
   },
   {

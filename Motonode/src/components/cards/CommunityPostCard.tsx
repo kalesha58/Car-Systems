@@ -23,10 +23,9 @@ import type { Post } from '../../types/post';
 import { formatRelativeTime } from '@utils/formatRelativeTime';
 import { lightHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 const FEED_WIDTH = Dimensions.get('window').width;
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&q=80';
 
 interface CommunityPostCardProps {
   post: Post;
@@ -62,7 +61,7 @@ export function CommunityPostCard({
   const isOwnPost = Boolean(user?.id && user.id === post.userId);
 
   const userName = post.userName ?? 'User';
-  const avatar = post.userAvatar ?? DEFAULT_AVATAR;
+  const avatar = post.userAvatar;
   const image = post.images?.[0];
   const commentCount = post.comments?.length ?? 0;
   const subtitle = post.location?.address;
@@ -191,7 +190,7 @@ export function CommunityPostCard({
   return (
     <View style={[styles.card, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
       <View style={styles.header}>
-        <Image source={{ uri: avatar }} style={styles.avatar} />
+        <ImageWithPlaceholder uri={avatar} style={styles.avatar} icon="user" iconSize={16} />
         <View style={styles.userInfo}>
           <Text style={[styles.userName, { color: colors.textPrimary }]}>{userName}</Text>
           {subtitle ? (

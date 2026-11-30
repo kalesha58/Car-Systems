@@ -6,6 +6,7 @@ import { getDealerBookingCapStatus } from './dealer/dealerBookingCapService';
 import { createServiceBookingFromSlot, ICreateServiceBookingFromSlotParams } from './user/serviceBookingService';
 import { filterVisibleSlots } from './slotVisibilityService';
 import { isSlotEndTimePassed } from '../utils/istTime';
+import { ensureSlotsForDate, slotDayStart } from './slotGenerationService';
 
 export interface IServiceSlot {
   id: string;
@@ -17,6 +18,7 @@ export interface IServiceSlot {
   maxBookings: number;
   currentBookings: number;
   isAvailable: boolean;
+  blockedByDealer: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -71,7 +73,8 @@ export const slotToInterface = (doc: IServiceSlotDocument): IServiceSlot => {
     serviceType: doc.serviceType,
     maxBookings: doc.maxBookings,
     currentBookings: doc.currentBookings,
-    isAvailable: doc.isAvailable,
+    isAvailable: doc.isAvailable && !doc.blockedByDealer,
+    blockedByDealer: Boolean(doc.blockedByDealer),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
@@ -168,8 +171,9 @@ export const getAvailableSlots = async (
       };
     }
 
-    const slotDate = new Date(query.date);
-    slotDate.setHours(0, 0, 0, 0);
+    await ensureSlotsForDate(service, dateString, query.serviceType);
+
+    const slotDate = slotDayStart(dateString);
 
     const filter: any = {
       serviceId: query.serviceId,
@@ -178,6 +182,7 @@ export const getAvailableSlots = async (
         $lt: new Date(slotDate.getTime() + 24 * 60 * 60 * 1000),
       },
       isAvailable: true,
+      blockedByDealer: { $ne: true },
     };
 
     if (query.serviceType) {
@@ -231,6 +236,7 @@ export const bookSlot = async (request: IBookSlotRequest): Promise<IBookSlotResu
     const updatedSlot = await ServiceSlot.findOneAndUpdate(
       {
         _id: request.slotId,
+        blockedByDealer: { $ne: true },
         $expr: { $lt: ['$currentBookings', '$maxBookings'] },
       },
       [
@@ -325,7 +331,7 @@ export const checkAvailability = async (slotId: string): Promise<boolean> => {
       return false;
     }
 
-    return slot.isAvailable && slot.currentBookings < slot.maxBookings;
+    return slot.isAvailable && !slot.blockedByDealer && slot.currentBookings < slot.maxBookings;
   } catch (error) {
     logger.error('Error checking slot availability:', error);
     return false;

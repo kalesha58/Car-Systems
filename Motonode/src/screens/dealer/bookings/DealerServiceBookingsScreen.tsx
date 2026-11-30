@@ -24,6 +24,7 @@ import {
 } from '@services/serviceBooking.service';
 import type { IServiceBooking, ServiceBookingStatus } from '../../../types/serviceBooking';
 import {
+  formatSlotTime,
   mapServiceBookingStatus,
   mapServiceBookingToCustomerBooking,
 } from '@utils/bookingMappers';
@@ -172,7 +173,7 @@ export function DealerServiceBookingsScreen({ navigation }: Props) {
                   {item.vehicleInfo?.registrationNumber}
                 </Text>
                 <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  {dateLabel} • {item.bookingTime}
+                  {dateLabel} • {item.bookingTime ? formatSlotTime(item.bookingTime) : ''}
                 </Text>
 
                 <View style={styles.actions}>

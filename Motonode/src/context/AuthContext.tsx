@@ -25,6 +25,7 @@ import { mapServerUserToAuthUser } from '@utils/mapAuthUser';
 import auth from '@react-native-firebase/auth';
 import type { LoginResult } from '../types/api';
 import type { AuthUser, UserRole } from '../types/auth';
+import { deferStartupTask } from '@utils/deferStartupTask';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -106,19 +107,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     let cancelled = false;
 
-    void (async () => {
-      try {
-        await syncFirebaseAuthWithBackend(user.id);
-        if (!cancelled) {
-          await registerFcmToken(user.id);
+    // Not needed to draw the first screen — let the home screen load first.
+    const cancelDeferred = deferStartupTask(() => {
+      void (async () => {
+        try {
+          await syncFirebaseAuthWithBackend(user.id);
+          if (!cancelled) {
+            await registerFcmToken(user.id);
+          }
+        } catch (err) {
+          console.error('Firebase auth bridge failed:', err);
         }
-      } catch (err) {
-        console.error('Firebase auth bridge failed:', err);
-      }
-    })();
+      })();
+    }, 800);
 
     return () => {
       cancelled = true;
+      cancelDeferred();
     };
   }, [user]);
 

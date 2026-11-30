@@ -16,3 +16,4 @@ export type { ErrorFallbackProps } from './ErrorFallback';
 export { KeyboardAwareScrollViewCompat } from './KeyboardAwareScrollViewCompat';
 export { SegmentedTabs } from './SegmentedTabs';
 export type { SegmentedTab } from './SegmentedTabs';
+export { ImageWithPlaceholder } from './ImageWithPlaceholder';

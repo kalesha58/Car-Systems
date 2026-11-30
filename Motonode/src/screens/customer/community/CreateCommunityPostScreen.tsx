@@ -40,6 +40,7 @@ import {
   requestPhotoPermission,
   type PhotoSource,
 } from '@utils/photoPermissions';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type Props = NativeStackScreenProps<
   CustomerStackParamList,
@@ -48,8 +49,6 @@ type Props = NativeStackScreenProps<
 
 const MAX_TEXT_LENGTH = 2000;
 const MAX_IMAGES = 10;
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&q=80';
 
 type PostType = 'text' | 'photo' | 'quote' | 'poll';
 type Privacy = 'public' | 'community';
@@ -96,7 +95,7 @@ export function CreateCommunityPostScreen({ navigation }: Props) {
   const [permissionLoading, setPermissionLoading] = useState(false);
   const [pendingSource, setPendingSource] = useState<PhotoSource | null>(null);
 
-  const avatar = user?.avatar ?? DEFAULT_AVATAR;
+  const avatar = user?.avatar;
   const displayName = user?.name ?? 'You';
   const canSubmit = (text.trim().length > 0 || imageUris.length > 0) && !submitting && !uploading;
 
@@ -321,7 +320,7 @@ export function CreateCommunityPostScreen({ navigation }: Props) {
           {/* Composer */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.composerTop}>
-              <Image source={{ uri: avatar }} style={styles.avatar} />
+              <ImageWithPlaceholder uri={avatar} style={styles.avatar} icon="user" />
               <TextInput
                 style={[styles.composerInput, { color: colors.textPrimary }]}
                 placeholder="What's on your mind? Share your thoughts, moments or inspiration..."
@@ -488,7 +487,7 @@ export function CreateCommunityPostScreen({ navigation }: Props) {
           <SectionLabel title="Preview" hint="See how your post will look" colors={colors} />
           <View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.previewHeader}>
-              <Image source={{ uri: avatar }} style={styles.previewAvatar} />
+              <ImageWithPlaceholder uri={avatar} style={styles.previewAvatar} icon="user" iconSize={14} />
               <View style={styles.previewMeta}>
                 <Text style={[styles.previewName, { color: colors.textPrimary }]}>{displayName}</Text>
                 <View style={styles.previewSubRow}>

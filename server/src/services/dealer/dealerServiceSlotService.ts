@@ -8,11 +8,10 @@ import {
   IServiceSlot,
   slotToInterface,
 } from '../serviceSlotService';
+import { ensureSlotsForDate, slotDayStart } from '../slotGenerationService';
 
-export const assertDealerOwnsTyreService = async (
-  serviceId: string,
-  dealerId: string,
-): Promise<void> => {
+/** Slot management is open to every service type the dealer owns. */
+export const assertDealerOwnsService = async (serviceId: string, dealerId: string) => {
   const service = await Service.findById(serviceId);
   if (!service) {
     throw new NotFoundError('Service not found');
@@ -20,9 +19,7 @@ export const assertDealerOwnsTyreService = async (
   if (service.dealerId !== dealerId) {
     throw new ForbiddenError('You do not own this service');
   }
-  if (service.serviceType !== 'tire_service') {
-    throw new AppError('Slot management is only available for tyre services', 400);
-  }
+  return service;
 };
 
 export const dealerCreateServiceSlot = async (
@@ -30,7 +27,7 @@ export const dealerCreateServiceSlot = async (
   serviceId: string,
   data: Omit<ICreateServiceSlotRequest, 'serviceId'>,
 ): Promise<IServiceSlot> => {
-  await assertDealerOwnsTyreService(serviceId, dealerId);
+  await assertDealerOwnsService(serviceId, dealerId);
 
   const slot = await createSlot({
     ...data,
@@ -46,6 +43,8 @@ export const dealerCreateServiceSlot = async (
 };
 
 export interface IDealerListSlotsQuery {
+  /** Single day (YYYY-MM-DD). Slots for that day are generated from working hours if missing. */
+  date?: string;
   from?: string;
   to?: string;
 }
@@ -55,11 +54,15 @@ export const dealerListServiceSlots = async (
   serviceId: string,
   query: IDealerListSlotsQuery,
 ): Promise<IServiceSlot[]> => {
-  await assertDealerOwnsTyreService(serviceId, dealerId);
+  const service = await assertDealerOwnsService(serviceId, dealerId);
 
   const filter: Record<string, unknown> = { serviceId };
 
-  if (query.from || query.to) {
+  if (query.date) {
+    const day = query.date.slice(0, 10);
+    await ensureSlotsForDate(service, day);
+    filter.date = slotDayStart(day);
+  } else if (query.from || query.to) {
     const fromDate = query.from ? new Date(query.from) : new Date();
     fromDate.setHours(0, 0, 0, 0);
     const toDate = query.to ? new Date(query.to) : new Date(fromDate);
@@ -78,31 +81,42 @@ export const dealerUpdateServiceSlot = async (
   dealerId: string,
   serviceId: string,
   slotId: string,
-  maxBookings: number,
+  updates: { maxBookings?: number; blocked?: boolean },
 ): Promise<IServiceSlot> => {
-  await assertDealerOwnsTyreService(serviceId, dealerId);
-
-  if (!maxBookings || maxBookings < 1) {
-    throw new AppError('maxBookings must be at least 1', 400);
-  }
+  await assertDealerOwnsService(serviceId, dealerId);
 
   const slot = await ServiceSlot.findOne({ _id: slotId, serviceId });
   if (!slot) {
     throw new NotFoundError('Slot not found');
   }
 
-  if (maxBookings < slot.currentBookings) {
-    throw new AppError(
-      `Cannot set capacity below current bookings (${slot.currentBookings})`,
-      400,
-    );
+  if (updates.maxBookings !== undefined) {
+    const maxBookings = Number(updates.maxBookings);
+    if (!Number.isInteger(maxBookings) || maxBookings < 1) {
+      throw new AppError('maxBookings must be at least 1', 400);
+    }
+    if (maxBookings < slot.currentBookings) {
+      throw new AppError(
+        `Cannot set capacity below current bookings (${slot.currentBookings})`,
+        400,
+      );
+    }
+    slot.maxBookings = maxBookings;
+    slot.isAvailable = slot.currentBookings < maxBookings;
   }
 
-  slot.maxBookings = maxBookings;
-  slot.isAvailable = slot.currentBookings < maxBookings;
+  // Blocking only stops new bookings; customers already booked in this slot keep their booking.
+  if (updates.blocked !== undefined) {
+    slot.blockedByDealer = Boolean(updates.blocked);
+  }
+
+  if (updates.maxBookings === undefined && updates.blocked === undefined) {
+    throw new AppError('Nothing to update: send maxBookings and/or blocked', 400);
+  }
+
   await slot.save();
 
-  logger.info(`Dealer updated slot ${slotId} maxBookings to ${maxBookings}`);
+  logger.info(`Dealer updated slot ${slotId}: ${JSON.stringify(updates)}`);
   return slotToInterface(slot);
 };
 
@@ -111,7 +125,7 @@ export const dealerDeleteServiceSlot = async (
   serviceId: string,
   slotId: string,
 ): Promise<void> => {
-  await assertDealerOwnsTyreService(serviceId, dealerId);
+  await assertDealerOwnsService(serviceId, dealerId);
 
   const slot = await ServiceSlot.findOne({ _id: slotId, serviceId });
   if (!slot) {

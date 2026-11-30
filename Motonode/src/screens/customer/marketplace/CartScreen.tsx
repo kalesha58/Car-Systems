@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FlatList,
   Platform,
@@ -19,32 +19,21 @@ import { ChromeHeader } from '@components/common';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
 
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
-import { useAuth, useCart } from '@context/index';
+import { cartLineKey, useAuth, useCart } from '@context/index';
 import { useColors } from '@hooks/useColors';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
 import { PriceDetailsSheet } from '@components/marketplace/PriceDetailsSheet';
 import { computeCartPricing, type AppliedCoupon } from '@utils/cartPricing';
 import { mediumHaptic, selectionHaptic, successHaptic, lightHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
+import { getAvailableCoupons, toAppliedCoupon, type IAvailableCoupon } from '@services/coupon.service';
 
 type CartNavigationProp = NativeStackNavigationProp<
   CustomerStackParamList,
   typeof CustomerStackRoutes.Cart
 >;
 
-interface Coupon {
-  code: string;
-  description: string;
-  type: 'percentage' | 'fixed';
-  value: number;
-  minSpend: number;
-}
-
-const AVAILABLE_COUPONS: Coupon[] = [
-  { code: 'HUB10', description: 'Get 10% OFF on orders above ₹2,999', type: 'percentage', value: 10, minSpend: 2999 },
-  { code: 'MOTONEW', description: 'Get Flat ₹200 OFF on your first purchase', type: 'fixed', value: 200, minSpend: 1000 },
-  { code: 'FREESHIP', description: 'Free shipping on all auto products', type: 'fixed', value: 0, minSpend: 0 },
-];
+type Coupon = IAvailableCoupon;
 
 export function CartScreen() {
   const colors = useColors();
@@ -60,26 +49,37 @@ export function CartScreen() {
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [customCode, setCustomCode] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>([]);
+
+  useEffect(() => {
+    if (!user || user.isGuest) return;
+    let cancelled = false;
+    void getAvailableCoupons().then((list) => {
+      if (!cancelled) setAvailableCoupons(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
 
-  const couponForPricing: AppliedCoupon = appliedCoupon
-    ? { code: appliedCoupon.code, type: appliedCoupon.type, value: appliedCoupon.value }
-    : null;
+  const couponForPricing: AppliedCoupon = appliedCoupon ? toAppliedCoupon(appliedCoupon) : null;
   const pricing = computeCartPricing(items, couponForPricing);
   const {
     mrpSubtotal,
     saleSubtotal,
     productDiscount,
     couponDiscount,
+    shipping,
     payable: grandTotal,
     amountSaved,
   } = pricing;
 
   const handleApplyCoupon = (coupon: Coupon) => {
     lightHaptic();
-    if (total < coupon.minSpend) {
+    if (coupon.minSpend && total < coupon.minSpend) {
       setCouponError(`Min. spend of ₹${coupon.minSpend} required`);
       return;
     }
@@ -91,7 +91,7 @@ export function CartScreen() {
 
   const handleApplyCustomCode = () => {
     const codeUpper = customCode.toUpperCase();
-    const found = AVAILABLE_COUPONS.find(c => c.code === codeUpper);
+    const found = availableCoupons.find(c => c.code === codeUpper.trim());
     if (found) {
       handleApplyCoupon(found);
     } else {
@@ -194,7 +194,7 @@ export function CartScreen() {
         <>
           <FlatList
             data={items}
-            keyExtractor={(i) => i.product.id}
+            keyExtractor={(i) => cartLineKey(i)}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             renderItem={({ item }) => (
@@ -207,6 +207,11 @@ export function CartScreen() {
                 <View style={styles.itemInfo}>
                   <Text style={styles.itemBrand}>{item.product.brand}</Text>
                   <Text style={[styles.itemName, { color: colors.textPrimary }]} numberOfLines={2}>{item.product.name}</Text>
+                  {item.size || item.color ? (
+                    <Text style={[styles.itemBrand, { color: colors.textSecondary }]}>
+                      {[item.size && `Size ${item.size}`, item.color].filter(Boolean).join(' · ')}
+                    </Text>
+                  ) : null}
                   <View style={styles.priceRow}>
                     <Text style={[styles.itemPrice, { color: colors.textPrimary }]}>
                       ₹{item.product.price.toLocaleString('en-IN')}
@@ -225,7 +230,7 @@ export function CartScreen() {
                       style={[styles.qtyBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
                       onPress={() => {
                         selectionHaptic();
-                        updateQuantity(item.product.id, item.quantity - 1);
+                        updateQuantity(cartLineKey(item), item.quantity - 1);
                       }}
                     >
                       <Feather name="minus" size={14} color={colors.textPrimary} />
@@ -235,7 +240,7 @@ export function CartScreen() {
                       style={[styles.qtyBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
                       onPress={() => {
                         selectionHaptic();
-                        updateQuantity(item.product.id, item.quantity + 1);
+                        updateQuantity(cartLineKey(item), item.quantity + 1);
                       }}
                     >
                       <Feather name="plus" size={14} color={colors.textPrimary} />
@@ -248,7 +253,7 @@ export function CartScreen() {
                   style={styles.removeBtn}
                   onPress={() => {
                     mediumHaptic();
-                    removeItem(item.product.id);
+                    removeItem(cartLineKey(item));
                   }}
                 >
                   <Feather name="trash-2" size={18} color={colors.destructive} />
@@ -318,7 +323,13 @@ export function CartScreen() {
 
             <View style={styles.billingRow}>
               <Text style={[styles.billingLabel, { color: colors.textSecondary }]}>Delivery Fee</Text>
-              <Text style={styles.billingValueFree}>Free</Text>
+              {shipping > 0 ? (
+                <Text style={[styles.billingValue, { color: colors.textPrimary }]}>
+                  ₹{shipping.toLocaleString('en-IN')}
+                </Text>
+              ) : (
+                <Text style={styles.billingValueFree}>Free</Text>
+              )}
             </View>
 
             {amountSaved > 0 && (
@@ -402,7 +413,12 @@ export function CartScreen() {
               {/* Coupon list items */}
               <Text style={[styles.couponSubtitleHeader, { color: colors.textPrimary }]}>Available Coupons</Text>
               
-              {AVAILABLE_COUPONS.map((coupon) => (
+              {availableCoupons.length === 0 ? (
+                <Text style={[styles.couponDesc, { color: colors.textSecondary }]}>
+                  No coupons available right now.
+                </Text>
+              ) : null}
+              {availableCoupons.map((coupon) => (
                 <View key={coupon.code} style={[styles.couponCard, { borderColor: colors.border }]}>
                   <View style={styles.couponCardLeft}>
                     <View style={styles.couponBadge}>

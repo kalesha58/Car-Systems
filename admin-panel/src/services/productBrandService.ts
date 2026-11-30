@@ -1,10 +1,20 @@
 import apiClient from './apiClient';
 
+/** Which product kinds a brand is offered for. No group = general (parts, oils, tyres…). */
+export type ProductBrandGroup = 'general' | 'helmet' | 'riding_gear';
+
+export const PRODUCT_BRAND_GROUP_OPTIONS: Array<{ value: ProductBrandGroup; label: string }> = [
+  { value: 'general', label: 'Spare parts & accessories' },
+  { value: 'helmet', label: 'Helmets' },
+  { value: 'riding_gear', label: 'Riding gear' },
+];
+
 export interface IProductBrand {
   id: string;
   name: string;
   status: 'active' | 'inactive';
   sortOrder: number;
+  groups?: ProductBrandGroup[];
   products?: number;
   createdAt: string;
 }
@@ -17,12 +27,14 @@ export interface ICreateProductBrandPayload {
   name: string;
   status?: 'active' | 'inactive';
   sortOrder?: number;
+  groups?: ProductBrandGroup[];
 }
 
 export interface IUpdateProductBrandPayload {
   name?: string;
   status?: 'active' | 'inactive';
   sortOrder?: number;
+  groups?: ProductBrandGroup[];
 }
 
 export const getProductBrands = async (params?: {

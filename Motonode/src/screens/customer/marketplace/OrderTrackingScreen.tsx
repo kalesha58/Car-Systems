@@ -1,7 +1,6 @@
 import React, { useCallback, useState, useRef, useEffect } from 'react';
 import {
   Clipboard,
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -30,6 +29,7 @@ import { InAppBrowserModal } from '@components/common/InAppBrowserModal';
 import { getString, StorageKeys } from '@storage/index';
 import { API_BASE_URL } from '@config/env';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type CustomerStackParamList = {
   [CustomerStackRoutes.CustomerTabs]: undefined;
@@ -53,8 +53,6 @@ type OrderTrackingScreenProps = NativeStackScreenProps<
 
 const TIMELINE_STEPS = ['Placed', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'] as const;
 
-const DEFAULT_PRODUCT_IMAGE =
-  'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=100&auto=format&fit=crop&q=80';
 
 function getTimelineProgress(status: string) {
   const displayStatus = normalizeOrderDisplayStatus(status);
@@ -477,9 +475,10 @@ export function OrderTrackingScreen({ route, navigation }: OrderTrackingScreenPr
             <View style={styles.accordionBody}>
               {order.items.map((item, index) => (
                 <View key={`${item.productId}-${index}`} style={styles.itemRow}>
-                  <Image
-                    source={{ uri: productImages[item.productId] || DEFAULT_PRODUCT_IMAGE }}
+                  <ImageWithPlaceholder
+                    uri={productImages[item.productId]}
                     style={styles.itemThumb}
+                    icon="package"
                   />
                   <View style={styles.itemMeta}>
                     <Text style={[styles.itemName, { color: colors.textPrimary }]}>{item.name}</Text>

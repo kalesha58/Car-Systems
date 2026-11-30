@@ -13,7 +13,6 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import { ChromeHeader } from '@components/common';
-import { BottomSheet } from '@components/bottomSheet';
 import { CustomerStackRoutes } from '@constants/routes';
 import { useServiceBooking } from '@context/ServiceBookingContext';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
@@ -22,12 +21,14 @@ import { useWishlist } from '@context/WishlistContext';
 import { useColors } from '@hooks/useColors';
 import type { CustomerStackParamList } from '@navigation/CustomerNavigator';
 import { getServiceById } from '@services/service.service';
+import { getServiceCategories, type IServiceSection } from '@services/serviceCategory.service';
 import type { IService } from '@app-types/service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { getServiceDurationLabel, getServiceId } from '@utils/displayMappers';
-import { lightHaptic, successHaptic } from '@utils/haptics';
+import { lightHaptic } from '@utils/haptics';
 import { requireAccount } from '@utils/requireAccount';
 import { ServiceDetailSkeleton } from '@components/loaders';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type ServiceDetailScreenProps = NativeStackScreenProps<
   CustomerStackParamList,
@@ -37,7 +38,7 @@ type ServiceDetailScreenProps = NativeStackScreenProps<
 export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { startBooking, updateBooking } = useServiceBooking();
+  const { startBooking } = useServiceBooking();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const { user, logout } = useAuth();
   const { toggleWishlist, isWishlisted } = useWishlist();
@@ -48,8 +49,17 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
 
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
-  const [addonsSheetVisible, setAddonsSheetVisible] = useState(false);
+  const [sections, setSections] = useState<IServiceSection[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getServiceCategories().then((res) => {
+      if (!cancelled) setSections(res.sections);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,46 +117,40 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
   const serviceId = getServiceId(service);
   const wishlisted = isWishlisted(serviceId);
   const durationLabel = getServiceDurationLabel(service);
-  const serviceImages = service.images?.length
-    ? service.images
-    : ['https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=500&auto=format&fit=crop&q=80'];
+  const serviceImages = service.images?.length ? service.images : [];
 
-  const serviceIncludes = [
-    'Drain old engine oil',
-    'Replace with premium quality engine oil',
-    'Replace oil filter with genuine filter',
-    'Multi-point inspection',
-    'Top up essential fluids',
-    'Reset service reminder',
-  ];
+  // Everything below comes from what the dealer entered on the service form — no placeholder content.
+  const section = sections.find((sec) => sec.serviceType === service.serviceType);
+  const subCategoryIds = service.serviceSubCategories?.length
+    ? service.serviceSubCategories
+    : service.serviceSubCategory
+      ? [service.serviceSubCategory]
+      : [];
+  const subCategoryLabels = subCategoryIds.map(
+    (id) => section?.subcategories.find((sub) => sub.id === id)?.label ?? humanizeId(id),
+  );
+  const packageLabel = service.servicePackage
+    ? section?.packages?.find((pkg) => pkg.value === service.servicePackage)?.label ??
+      humanizeId(service.servicePackage)
+    : null;
+  const categoryLabel = service.category ?? section?.label ?? 'Service';
+  const locationLabel = service.homeService ? 'Home Service' : 'At Service Center';
+  const travelFeeLabel =
+    service.travelFeeEnabled && service.travelFeePerKm
+      ? `₹${service.travelFeePerKm}/km${
+          service.travelFeeFreeKm ? ` after ${service.travelFeeFreeKm} km free` : ''
+        }`
+      : 'No travel fee';
 
-  const suitability = [
-    { label: 'Hatchback', icon: 'truck' },
-    { label: 'Sedan', icon: 'truck' },
-    { label: 'SUV', icon: 'truck' },
-    { label: 'MUV', icon: 'truck' },
-  ];
-
-  const addOns = [
-    {
-      id: 'a1',
-      name: 'Air Filter Cleaning',
-      price: 399,
-      image: 'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 'a2',
-      name: 'Cabin Filter',
-      price: 699,
-      image: 'https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?w=200&auto=format&fit=crop&q=80',
-    },
-    {
-      id: 'a3',
-      name: 'Engine Flush',
-      price: 499,
-      image: 'https://images.unsplash.com/photo-1517524206127-48bbd363f3d7?w=200&auto=format&fit=crop&q=80',
-    },
-  ];
+  const highlights = [
+    { icon: 'clock', title: 'Duration', sub: durationLabel },
+    { icon: service.homeService ? 'home' : 'map-pin', title: 'Where', sub: locationLabel },
+    packageLabel
+      ? { icon: 'award', title: 'Package', sub: packageLabel }
+      : service.vehicleType
+        ? { icon: 'truck', title: 'Vehicle', sub: service.vehicleType }
+        : null,
+  ].filter((h): h is { icon: string; title: string; sub: string } => h !== null);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -220,176 +224,89 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
           </View>
 
           <View style={[styles.mainImagePanel, { backgroundColor: colors.muted }]}>
-            <Image
-              source={{ uri: serviceImages[activeImageIndex] }}
+            <ImageWithPlaceholder
+              uri={serviceImages[activeImageIndex]}
               style={styles.serviceImage}
-              resizeMode="cover"
+              icon="tool"
+              iconSize={36}
+              label="No photo"
             />
-            <View style={[styles.topRatedBadge, { backgroundColor: colors.primary }]}>
-              <Feather name="star" size={10} color={colors.primaryForeground} style={{ marginRight: 4 }} />
-              <Text style={[styles.topRatedText, { color: colors.primaryForeground }]}>Top Rated</Text>
-            </View>
-            <View style={styles.pageIndicator}>
-              <Text style={styles.pageIndicatorText}>
-                {activeImageIndex + 1} / {serviceImages.length}
-              </Text>
-            </View>
+            {serviceImages.length > 0 ? (
+              <View style={styles.pageIndicator}>
+                <Text style={styles.pageIndicatorText}>
+                  {activeImageIndex + 1} / {serviceImages.length}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
         <View style={[styles.content, { backgroundColor: colors.background }]}>
-          <Text style={[styles.categoryText, { color: colors.link }]}>{service.category ?? 'Service'}</Text>
+          <Text style={[styles.categoryText, { color: colors.link }]}>{categoryLabel}</Text>
           <Text style={[styles.name, { color: colors.textPrimary }]}>{service.name}</Text>
 
           <View style={styles.priceRow}>
             <Text style={[styles.priceText, { color: colors.textPrimary }]}>₹{service.price}</Text>
-            <View style={[styles.discountBadge, { backgroundColor: colors.primarySubtle }]}>
-              <Text style={[styles.discountText, { color: colors.success }]}>Best Price</Text>
-            </View>
+            {packageLabel ? (
+              <View style={[styles.discountBadge, { backgroundColor: colors.primarySubtle }]}>
+                <Text style={[styles.discountText, { color: colors.link }]}>{packageLabel}</Text>
+              </View>
+            ) : null}
           </View>
 
-          <Text style={[styles.description, { color: colors.textSecondary }]}>
-            {service.description ?? 'Professional service for your vehicle.'}
-          </Text>
+          {service.description ? (
+            <Text style={[styles.description, { color: colors.textSecondary }]}>
+              {service.description}
+            </Text>
+          ) : null}
 
           <View style={[styles.trustBadgesRow, { backgroundColor: colors.muted }]}>
-            <View style={styles.trustBadge}>
-              <View style={[styles.trustIconWrapper, { backgroundColor: colors.card }]}>
-                <Feather name="shield" size={16} color={colors.icon} />
-              </View>
-              <Text style={[styles.trustTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                Genuine Parts
-              </Text>
-              <Text style={[styles.trustSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                100% Genuine
-              </Text>
-            </View>
-
-            <View style={styles.trustBadge}>
-              <View style={[styles.trustIconWrapper, { backgroundColor: colors.card }]}>
-                <Feather name="clock" size={16} color={colors.icon} />
-              </View>
-              <Text style={[styles.trustTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                Quick Service
-              </Text>
-              <Text style={[styles.trustSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                {durationLabel}
-              </Text>
-            </View>
-
-            <View style={styles.trustBadge}>
-              <View style={[styles.trustIconWrapper, { backgroundColor: colors.card }]}>
-                <Feather name="award" size={16} color={colors.icon} />
-              </View>
-              <Text style={[styles.trustTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                Expert Techs
-              </Text>
-              <Text style={[styles.trustSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                Certified
-              </Text>
-            </View>
-          </View>
-
-          <View style={[styles.sectionCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Service Includes</Text>
-            {serviceIncludes.map((include, idx) => (
-              <View key={idx} style={styles.includeRow}>
-                <Feather name="check-circle" size={14} color={colors.success} style={{ marginTop: 2 }} />
-                <Text style={[styles.includeText, { color: colors.textSecondary }]}>{include}</Text>
+            {highlights.map((h) => (
+              <View key={h.title} style={styles.trustBadge}>
+                <View style={[styles.trustIconWrapper, { backgroundColor: colors.card }]}>
+                  <Feather name={h.icon} size={16} color={colors.icon} />
+                </View>
+                <Text style={[styles.trustTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {h.title}
+                </Text>
+                <Text style={[styles.trustSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {h.sub}
+                </Text>
               </View>
             ))}
           </View>
 
-          <View
-            style={[
-              styles.sectionCard,
-              { borderColor: colors.border, backgroundColor: colors.card, marginTop: 16 },
-            ]}
-          >
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Suitable For</Text>
-            <View style={styles.suitabilityRow}>
-              {suitability.map((suit, idx) => (
-                <View
-                  key={idx}
-                  style={[styles.suitChip, { borderColor: colors.border, backgroundColor: colors.card }]}
-                >
-                  <Feather name={suit.icon as 'truck'} size={12} color={colors.icon} />
-                  <Text style={[styles.suitText, { color: colors.textSecondary }]}>{suit.label}</Text>
+          {subCategoryLabels.length > 0 ? (
+            <View style={[styles.sectionCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Service Includes</Text>
+              {subCategoryLabels.map((label) => (
+                <View key={label} style={styles.includeRow}>
+                  <Feather name="check-circle" size={14} color={colors.success} style={{ marginTop: 2 }} />
+                  <Text style={[styles.includeText, { color: colors.textSecondary }]}>{label}</Text>
                 </View>
               ))}
-              <View style={[styles.suitChip, { borderColor: colors.border, backgroundColor: colors.card }]}>
-                <Feather name="more-horizontal" size={12} color={colors.textTertiary} />
-                <Text style={[styles.suitText, { color: colors.textSecondary }]}>More</Text>
+            </View>
+          ) : null}
+
+          {service.homeService ? (
+            <View style={[styles.sectionCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Home Service</Text>
+              {service.serviceCoverageAreas ? (
+                <View style={styles.includeRow}>
+                  <Feather name="map" size={14} color={colors.icon} style={{ marginTop: 2 }} />
+                  <Text style={[styles.includeText, { color: colors.textSecondary }]}>
+                    Covers: {service.serviceCoverageAreas}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.includeRow}>
+                <Feather name="navigation" size={14} color={colors.icon} style={{ marginTop: 2 }} />
+                <Text style={[styles.includeText, { color: colors.textSecondary }]}>
+                  Travel fee: {travelFeeLabel}
+                </Text>
               </View>
             </View>
-          </View>
-
-          <View style={styles.addonsHeader}>
-            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>You May Also Need</Text>
-            <Pressable
-              style={styles.viewAllRow}
-              onPress={() => {
-                lightHaptic();
-                setAddonsSheetVisible(true);
-              }}
-            >
-              <Text style={[styles.viewAllText, { color: colors.link }]}>View All</Text>
-              <Feather name="chevron-right" size={12} color={colors.link} />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.horizontalAddons}
-          >
-            {addOns.map((item) => {
-              const selected = selectedAddonIds.includes(item.id);
-              return (
-              <View
-                key={item.id}
-                style={[styles.addonCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-              >
-                <Image source={{ uri: item.image }} style={styles.addonImg} />
-                <Text style={[styles.addonName, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <Text style={[styles.addonPrice, { color: colors.textPrimary }]}>₹{item.price}</Text>
-                <Pressable
-                  style={[
-                    styles.addonAddBtn,
-                    {
-                      borderColor: selected ? colors.primary : colors.border,
-                      backgroundColor: selected ? colors.primary : colors.primarySubtle,
-                    },
-                  ]}
-                  onPress={() => {
-                    successHaptic();
-                    setSelectedAddonIds((current) =>
-                      current.includes(item.id)
-                        ? current.filter((id) => id !== item.id)
-                        : [...current, item.id],
-                    );
-                  }}
-                >
-                  <Feather
-                    name={selected ? 'check' : 'plus'}
-                    size={10}
-                    color={selected ? colors.primaryForeground : colors.link}
-                  />
-                  <Text
-                    style={[
-                      styles.addonAddBtnText,
-                      { color: selected ? colors.primaryForeground : colors.link },
-                    ]}
-                  >
-                    {selected ? 'Added' : 'Add'}
-                  </Text>
-                </Pressable>
-              </View>
-              );
-            })}
-          </ScrollView>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -408,7 +325,6 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
             void runWithMobileCheck(async () => {
               lightHaptic();
               await startBooking(serviceId);
-              updateBooking({ selectedAddonIds });
               navigation.navigate(CustomerStackRoutes.ServiceBookingDateTime, {
                 serviceId,
               });
@@ -422,43 +338,6 @@ export function ServiceDetailScreen({ route, navigation }: ServiceDetailScreenPr
           </View>
         </Pressable>
       </View>
-      <BottomSheet visible={addonsSheetVisible} onClose={() => setAddonsSheetVisible(false)}>
-        <Text style={[styles.sectionTitle, { color: colors.textPrimary, paddingHorizontal: 16, marginBottom: 12 }]}>
-          Add-ons
-        </Text>
-        {addOns.map((item) => {
-          const selected = selectedAddonIds.includes(item.id);
-          return (
-            <Pressable
-              key={item.id}
-              style={[styles.sheetAddonRow, { borderBottomColor: colors.border }]}
-              onPress={() => {
-                successHaptic();
-                setSelectedAddonIds((current) =>
-                  current.includes(item.id)
-                    ? current.filter((id) => id !== item.id)
-                    : [...current, item.id],
-                );
-              }}
-            >
-              <Image source={{ uri: item.image }} style={styles.sheetAddonImg} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.addonName, { color: colors.textPrimary, textAlign: 'left' }]}>
-                  {item.name}
-                </Text>
-                <Text style={[styles.addonPrice, { color: colors.textPrimary, textAlign: 'left' }]}>
-                  ₹{item.price}
-                </Text>
-              </View>
-              <Feather
-                name={selected ? 'check-circle' : 'plus-circle'}
-                size={22}
-                color={selected ? colors.success : colors.link}
-              />
-            </Pressable>
-          );
-        })}
-      </BottomSheet>
     </View>
   );
 }
@@ -526,17 +405,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   serviceImage: { width: '100%', height: '100%' },
-  topRatedBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  topRatedText: { fontSize: 10, fontFamily: 'Inter_700Bold' },
   pageIndicator: {
     position: 'absolute',
     bottom: 12,
@@ -594,56 +462,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontFamily: 'Inter_700Bold', marginBottom: 10 },
   includeRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   includeText: { fontSize: 12, fontFamily: 'Inter_400Regular', flex: 1, lineHeight: 16 },
-  suitabilityRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  suitChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  suitText: { fontSize: 11, fontFamily: 'Inter_500Medium' },
-  addonsHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 12,
-  },
-  viewAllRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  viewAllText: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
-  horizontalAddons: { gap: 10 },
-  addonCard: {
-    width: 120,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 8,
-    alignItems: 'center',
-  },
-  addonImg: { width: '100%', height: 60, borderRadius: 8, marginBottom: 6 },
-  addonName: { fontSize: 10, fontFamily: 'Inter_600SemiBold', textAlign: 'center', marginBottom: 4 },
-  addonPrice: { fontSize: 11, fontFamily: 'Inter_700Bold', marginBottom: 6 },
-  addonAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    gap: 2,
-  },
-  addonAddBtnText: { fontSize: 10, fontFamily: 'Inter_700Bold' },
-  sheetAddonRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  sheetAddonImg: { width: 48, height: 48, borderRadius: 8 },
   bottomBar: {
     borderTopWidth: 1,
     padding: 16,
@@ -667,3 +485,11 @@ const styles = StyleSheet.create({
   bookBtnText: { fontSize: 14, fontFamily: 'Inter_700Bold' },
   bookBtnSub: { color: 'rgba(255,255,255,0.7)', fontSize: 8, fontFamily: 'Inter_400Regular' },
 });
+
+function humanizeId(value: string): string {
+  return value
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}

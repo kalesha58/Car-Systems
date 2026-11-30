@@ -26,8 +26,10 @@ export interface ICreateDealerServiceRequest {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
   slotBookingEnabled?: boolean;
+  maxBookingsPerSlot?: number;
   slotDurationMinutes?: number;
   serviceCoverageAreas?: string;
   travelFeeEnabled?: boolean;
@@ -56,8 +58,10 @@ export interface IUpdateDealerServiceRequest {
   vehicleBrandId?: string | null;
   vehicleModelId?: string | null;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
   slotBookingEnabled?: boolean;
+  maxBookingsPerSlot?: number;
   slotDurationMinutes?: number;
   serviceCoverageAreas?: string;
   travelFeeEnabled?: boolean;
@@ -87,6 +91,7 @@ export interface IGetDealerServicesRequest {
   vehicleBrand?: string;
   serviceType?: 'car_wash' | 'car_detailing' | 'car_automobile' | 'bike_automobile' | 'tire_service' | 'battery_service' | 'general';
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
 }
 
 

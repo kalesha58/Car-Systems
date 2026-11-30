@@ -21,6 +21,7 @@ import {
   fetchBlockedUserIds,
   verifyDealerForChat,
 } from '../services/chatGate.service';
+import { deferStartupTask } from '@utils/deferStartupTask';
 
 interface ChatContextValue {
   conversations: Conversation[];
@@ -109,18 +110,20 @@ export function ChatProvider({ children }: ChatProviderProps) {
       }
     };
 
-    void (async () => {
-      try {
-        await ensureFirebaseReady(user.id);
-        if (cancelled) return;
-        await chatService.syncUserProfile(user.id, user.name, user.email, user.role, user.avatar);
-        await setOnline(true);
-      } catch (error) {
-        if (__DEV__) {
-          console.warn('Chat presence bootstrap failed:', error);
+    const cancelBootstrap = deferStartupTask(() => {
+      void (async () => {
+        try {
+          await ensureFirebaseReady(user.id);
+          if (cancelled) return;
+          await chatService.syncUserProfile(user.id, user.name, user.email, user.role, user.avatar);
+          await setOnline(true);
+        } catch (error) {
+          if (__DEV__) {
+            console.warn('Chat presence bootstrap failed:', error);
+          }
         }
-      }
-    })();
+      })();
+    });
 
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
       if (nextAppState === 'active') {
@@ -134,6 +137,7 @@ export function ChatProvider({ children }: ChatProviderProps) {
 
     return () => {
       cancelled = true;
+      cancelBootstrap();
       subscription.remove();
       void setOnline(false);
     };
@@ -145,9 +149,11 @@ export function ChatProvider({ children }: ChatProviderProps) {
       return;
     }
 
-    void fetchBlockedUserIds()
-      .then(setBlockedUserIds)
-      .catch((error) => console.error('Failed to load blocked users:', error));
+    return deferStartupTask(() => {
+      void fetchBlockedUserIds()
+        .then(setBlockedUserIds)
+        .catch((error) => console.error('Failed to load blocked users:', error));
+    });
   }, [user]);
 
   useEffect(() => {

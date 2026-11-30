@@ -12,7 +12,7 @@ import type { UserVehicle } from '../types/userVehicle';
 import { getServiceById, getServiceSlots, bookServiceSlot } from '../services/service.service';
 import { createServiceBooking } from '../services/serviceBooking.service';
 import { getUserVehicles } from '../services/userVehicle.service';
-import { formatSlotTime } from '../utils/bookingMappers';
+import { formatSlotTime, toLocalDateString } from '../utils/bookingMappers';
 
 export type LocationType = 'workshop' | 'pickup';
 export type BookingPaymentMethod = 'upi' | 'card' | 'netbanking' | 'wallet' | 'paylater';
@@ -137,7 +137,7 @@ export function ServiceBookingProvider({ children }: { children: ReactNode }) {
   );
 
   const startBooking = useCallback(async (serviceId: string, options?: StartBookingOptions) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = toLocalDateString();
     setServiceLoading(true);
     setDraft({
       ...EMPTY_DRAFT,

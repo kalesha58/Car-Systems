@@ -55,15 +55,14 @@ export function getProductImage(product: IProduct): string {
   return getProductImageUri(product) ?? '';
 }
 
+/** First uploaded photo, or '' when the dealer hasn't added one (render a placeholder). */
 export function getVehicleImage(vehicle: IDealerVehicle): string {
-  if (vehicle.images?.[0]) return vehicle.images[0];
-  return vehicle.vehicleType === 'Bike'
-    ? 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=200&auto=format&fit=crop&q=80'
-    : 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=200&auto=format&fit=crop&q=80';
+  return vehicle.images?.[0] ?? '';
 }
 
+/** First uploaded photo, or '' when the dealer hasn't added one (render a placeholder). */
 export function getServiceImage(service: IService): string {
-  return service.images?.[0] || 'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=200&auto=format&fit=crop&q=80';
+  return service.images?.[0] ?? '';
 }
 
 export function parseDurationMinutes(duration: string): number {

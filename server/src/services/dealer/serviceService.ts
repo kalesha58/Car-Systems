@@ -1,4 +1,7 @@
 import { Service, IServiceDocument } from '../../models/Service';
+import { ServiceSlot } from '../../models/ServiceSlot';
+import { slotDayStart } from '../slotGenerationService';
+import { getISTDateString } from '../../utils/istTime';
 import {
   IDealerService,
   ICreateDealerServiceRequest,
@@ -11,12 +14,17 @@ import { logger } from '../../utils/logger';
 import { IPaginationResponse } from '../../types/admin';
 import { resolveVehicleBrandModelStrings } from '../../utils/vehicleProductMapping';
 import { getSectionByServiceType } from '../../data/serviceCategoryConfig';
+import {
+  addSubCategoryFilter,
+  normalizeSubCategories,
+  readSubCategories,
+} from '../../utils/serviceSubCategories';
 
-const validateServiceSubCategory = (
+const validateServiceSubCategories = (
   serviceType: string | undefined,
-  serviceSubCategory: string | undefined,
+  subCategories: string[],
 ): void => {
-  if (!serviceType || serviceType === 'general' || !serviceSubCategory?.trim()) {
+  if (!serviceType || serviceType === 'general' || subCategories.length === 0) {
     return;
   }
 
@@ -26,11 +34,34 @@ const validateServiceSubCategory = (
   }
 
   const validIds = section.subcategories.map(s => s.id);
-  if (!validIds.includes(serviceSubCategory.trim())) {
-    throw new AppError(
-      `Invalid subcategory "${serviceSubCategory}" for service type ${serviceType}`,
-      400,
-    );
+  const invalid = subCategories.find(id => !validIds.includes(id));
+  if (invalid) {
+    throw new AppError(`Invalid subcategory "${invalid}" for service type ${serviceType}`, 400);
+  }
+};
+
+/**
+ * Keep auto-created future slots in line with the service's slot settings.
+ * Slots that already have bookings, or that the dealer blocked, are left alone.
+ */
+const refreshFutureSlots = async (
+  serviceId: string,
+  service: IServiceDocument,
+  changes: { scheduleChanged: boolean; capacityChanged: boolean },
+): Promise<void> => {
+  if (!changes.scheduleChanged && !changes.capacityChanged) return;
+  const untouched = {
+    serviceId,
+    date: { $gte: slotDayStart(getISTDateString()) },
+    currentBookings: 0,
+    blockedByDealer: { $ne: true },
+  };
+  if (changes.scheduleChanged) {
+    // Removed slots are re-created with the new length the next time the day is opened.
+    await ServiceSlot.deleteMany(untouched);
+  } else {
+    const maxBookings = Math.max(1, service.maxBookingsPerSlot ?? 1);
+    await ServiceSlot.updateMany(untouched, { $set: { maxBookings, isAvailable: true } });
   }
 };
 
@@ -55,11 +86,13 @@ const serviceToDealerService = (doc: IServiceDocument): IDealerService => {
     vehicleModel: doc.vehicleModel,
     vehicleBrand: doc.vehicleBrand,
     serviceSubCategory: doc.serviceSubCategory,
+    serviceSubCategories: readSubCategories(doc),
     vehicleBrandId: doc.vehicleBrandId,
     vehicleModelId: doc.vehicleModelId,
     servicePackage: doc.servicePackage,
     slotBookingEnabled: doc.slotBookingEnabled,
     slotDurationMinutes: doc.slotDurationMinutes,
+    maxBookingsPerSlot: doc.maxBookingsPerSlot ?? 1,
     serviceCoverageAreas: doc.serviceCoverageAreas,
     travelFeeEnabled: doc.travelFeeEnabled,
     travelFeeFreeKm: doc.travelFeeFreeKm,
@@ -108,7 +141,7 @@ export const getDealerServices = async (
     }
 
     if (query.serviceSubCategory) {
-      filter.serviceSubCategory = { $regex: query.serviceSubCategory, $options: 'i' };
+      addSubCategoryFilter(filter, query.serviceSubCategory);
     }
 
     if (query.isActive !== undefined) {
@@ -224,7 +257,8 @@ export const createDealerService = async (
       vehicleModel = resolved.vehicleModel || vehicleModel;
     }
 
-    validateServiceSubCategory(data.serviceType, data.serviceSubCategory);
+    const subCategories = normalizeSubCategories(data.serviceSubCategories, data.serviceSubCategory);
+    validateServiceSubCategories(data.serviceType, subCategories);
 
     const service = new Service({
       dealerId,
@@ -243,11 +277,13 @@ export const createDealerService = async (
       vehicleModel,
       vehicleBrandId: data.vehicleBrandId,
       vehicleModelId: data.vehicleModelId,
-      serviceSubCategory: data.serviceSubCategory,
+      serviceSubCategory: subCategories[0],
+      serviceSubCategories: subCategories,
       servicePackage: data.servicePackage,
       slotBookingEnabled:
         data.serviceType === 'tire_service' ? true : data.slotBookingEnabled,
       slotDurationMinutes: data.slotDurationMinutes,
+      maxBookingsPerSlot: data.maxBookingsPerSlot,
       serviceCoverageAreas: data.serviceCoverageAreas?.trim(),
       travelFeeEnabled: data.travelFeeEnabled ?? false,
       travelFeeFreeKm: data.travelFeeFreeKm,
@@ -351,14 +387,19 @@ export const updateDealerService = async (
 
     if (data.serviceType !== undefined) service.serviceType = data.serviceType;
     if (data.vehicleType !== undefined) service.vehicleType = data.vehicleType;
-    if (data.serviceSubCategory !== undefined) service.serviceSubCategory = data.serviceSubCategory;
-    validateServiceSubCategory(
-      data.serviceType ?? service.serviceType,
-      data.serviceSubCategory ?? service.serviceSubCategory,
-    );
+    if (data.serviceSubCategories !== undefined || data.serviceSubCategory !== undefined) {
+      const subCategories = normalizeSubCategories(
+        data.serviceSubCategories,
+        data.serviceSubCategory,
+      );
+      service.serviceSubCategory = subCategories[0];
+      service.serviceSubCategories = subCategories;
+    }
+    validateServiceSubCategories(data.serviceType ?? service.serviceType, readSubCategories(service));
     if (data.servicePackage !== undefined) service.servicePackage = data.servicePackage;
     if (data.slotBookingEnabled !== undefined) service.slotBookingEnabled = data.slotBookingEnabled;
     if (data.slotDurationMinutes !== undefined) service.slotDurationMinutes = data.slotDurationMinutes;
+    if (data.maxBookingsPerSlot !== undefined) service.maxBookingsPerSlot = data.maxBookingsPerSlot;
     if (data.isActive !== undefined) service.isActive = data.isActive;
     if (data.serviceCoverageAreas !== undefined) {
       service.serviceCoverageAreas = data.serviceCoverageAreas?.trim() || undefined;
@@ -390,7 +431,15 @@ export const updateDealerService = async (
       service.vehicleModel = data.vehicleModel?.trim();
     }
 
+    const scheduleChanged =
+      service.isModified('slotDurationMinutes') ||
+      service.isModified('durationMinutes') ||
+      service.isModified('homeService');
+    const capacityChanged = service.isModified('maxBookingsPerSlot');
+
     await service.save();
+
+    await refreshFutureSlots(serviceId, service, { scheduleChanged, capacityChanged });
 
     logger.info(`Service updated: ${serviceId}`);
 

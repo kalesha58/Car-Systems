@@ -20,6 +20,7 @@ import { getUserTestDriveById } from '@services/testDrive.service';
 import type { ITestDrive } from '@app-types/testDrive';
 import { getApiErrorMessage } from '@utils/apiHelpers';
 import { successHaptic } from '@utils/haptics';
+import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 
 type CustomerStackParamList = {
   [CustomerStackRoutes.CustomerTabs]: undefined;
@@ -273,10 +274,7 @@ export function DriveDetailScreen({ route, navigation }: DriveDetailScreenProps)
         </View>
 
         <View style={[styles.dealerCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Image
-            source={{ uri: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=300&auto=format&fit=crop&q=80' }}
-            style={styles.dealerImg}
-          />
+          <ImageWithPlaceholder style={styles.dealerImg} icon="home" />
           <View style={styles.dealerInfo}>
             <View style={styles.dealerHeaderRow}>
               <Text style={[styles.dealerName, { color: colors.textPrimary }]}>{dealerName}</Text>

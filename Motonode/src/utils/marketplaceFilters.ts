@@ -32,9 +32,32 @@ function isProductInStock(product: IProduct): boolean {
   return product.stock > 0 && product.status === 'active';
 }
 
+/** Spec value (string or list) contains any of the chosen options. */
+function matchesSpec(value: unknown, chosen: string[]): boolean {
+  if (!chosen.length) return true;
+  const values = Array.isArray(value) ? value.map(String) : value === undefined ? [] : [String(value)];
+  return chosen.some((c) => values.includes(c));
+}
+
 export function filterProducts(products: IProduct[], filters: ProductFilters) {
   return products.filter((product) => {
-    if (filters.categories.length && product.category && !filters.categories.includes(product.category)) {
+    // Category filter uses category names (it used to compare ids like "riding-gear" and never matched).
+    if (filters.categories.length && !filters.categories.includes(product.category ?? '')) {
+      return false;
+    }
+    if (filters.gearTypes?.length && !filters.gearTypes.includes(product.gearType ?? '')) {
+      return false;
+    }
+    if (
+      filters.sizes?.length &&
+      !(product.sizeStock ?? []).some((s) => s.stock > 0 && filters.sizes.includes(s.size))
+    ) {
+      return false;
+    }
+    for (const [key, chosen] of Object.entries(filters.specs ?? {})) {
+      if (!matchesSpec(product.attributes?.[key], chosen)) return false;
+    }
+    if (filters.vehicleBrands?.length && !filters.vehicleBrands.includes(product.vehicleBrandName ?? '')) {
       return false;
     }
     if (filters.brands.length && !filters.brands.includes(product.brand)) {

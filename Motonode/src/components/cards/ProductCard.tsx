@@ -13,6 +13,7 @@ import { requireAccount } from '@utils/requireAccount';
 import type { IProduct } from '@app-types/product';
 import { getProductId } from '@utils/displayMappers';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
+import { productNeedsSize } from '@context/index';
 
 interface ProductCardProps {
   product: IProduct;
@@ -24,6 +25,18 @@ interface ProductCardProps {
 }
 
 const isWeb = Platform.OS === 'web';
+
+/** Short line for helmets / riding gear, e.g. "Full Face • ISI/BIS • ECE 22.06". */
+function productSummary(product: IProduct): string {
+  const a = product.attributes ?? {};
+  const parts: string[] = [];
+  if (typeof a.helmetType === 'string') parts.push(a.helmetType);
+  if (Array.isArray(a.certifications)) parts.push(...a.certifications.slice(0, 2));
+  if (typeof a.ceLevel === 'string' && a.ceLevel !== 'Not CE certified') parts.push(a.ceLevel);
+  const sizes = (product.sizeStock ?? []).filter((s) => s.stock > 0).map((s) => s.size);
+  if (sizes.length) parts.push(`Sizes ${sizes.join(' ')}`);
+  return parts.join(' • ');
+}
 
 export function ProductCard({
   product,
@@ -64,6 +77,11 @@ export function ProductCard({
       return;
     }
     lightHaptic();
+    if (productNeedsSize(product)) {
+      // Helmets / riding gear need a size — open the product page to choose one.
+      onPress?.();
+      return;
+    }
     addItem(product);
     showToast(`${product.name} added to cart!`, 'success');
   };
@@ -129,6 +147,11 @@ export function ProductCard({
         <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={2}>
           {product.name}
         </Text>
+        {productSummary(product) ? (
+          <Text style={[styles.brand, { color: colors.textSecondary }]} numberOfLines={1}>
+            {productSummary(product)}
+          </Text>
+        ) : null}
         {dealerName && (
           <View style={styles.dealerRow}>
             <Feather name="map-pin" size={9} color={colors.textSecondary} style={{ marginTop: 1 }} />

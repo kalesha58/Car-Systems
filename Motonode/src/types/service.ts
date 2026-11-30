@@ -30,8 +30,10 @@ export interface IService {
   vehicleBrandId?: string;
   vehicleModelId?: string;
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
   servicePackage?: 'premium' | 'basic';
   slotDurationMinutes?: number;
+  maxBookingsPerSlot?: number;
   dealer?: IDealerInfo;
   slotBookingEnabled?: boolean;
   serviceCoverageAreas?: string;
@@ -56,6 +58,7 @@ export interface IGetServicesRequest {
   vehicleBrand?: string;
   serviceType?: IService['serviceType'];
   serviceSubCategory?: string;
+  serviceSubCategories?: string[];
 }
 
 export interface IServicesResponse {
@@ -76,6 +79,7 @@ export interface IServiceSlot {
   maxBookings: number;
   currentBookings: number;
   isAvailable: boolean;
+  blockedByDealer?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

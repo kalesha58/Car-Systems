@@ -15,6 +15,8 @@ export interface ICategoryDocument extends Document {
   sortOrder?: number;
   /** When set, this category appears in that row on the customer Store home */
   tileGroup?: CategoryTileGroup;
+  /** Helmets / riding gear / spare parts get their own form fields and filters. */
+  productKind?: 'helmet' | 'riding_gear' | 'spare_part';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +48,10 @@ const categorySchema = new Schema<ICategoryDocument>(
     tileGroup: {
       type: String,
       enum: ['products', 'vehicles', 'services'],
+    },
+    productKind: {
+      type: String,
+      enum: ['helmet', 'riding_gear', 'spare_part'],
     },
   },
   {

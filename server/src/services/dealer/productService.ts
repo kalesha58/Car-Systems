@@ -1,4 +1,7 @@
 import { Product, IProductDocument } from '../../models/Product';
+import { normalizeProductSpec } from '../../utils/productSpecValidation';
+import { resolveCategoryKind } from '../../utils/categoryResolver';
+import { normalizePolicyInput } from '../../utils/productPolicies';
 import {
   IDealerProduct,
   ICreateDealerProductRequest,
@@ -54,6 +57,15 @@ const productToDealerProduct = async (doc: IProductDocument): Promise<IDealerPro
     fitsYear: doc.fitsYear,
     status: doc.status,
     returnPolicy: doc.returnPolicy,
+    returnable: doc.returnable,
+    returnDays: doc.returnDays,
+    deliveryChargeType: doc.deliveryChargeType,
+    deliveryCharge: doc.deliveryCharge,
+    productKind: doc.productKind,
+    gearType: doc.gearType,
+    attributes: doc.attributes,
+    sizeStock: doc.sizeStock,
+    colors: doc.colors,
     deliveryTimeMinutes: doc.deliveryTimeMinutes,
     createdAt: doc.createdAt?.toISOString() || new Date().toISOString(),
     updatedAt: doc.updatedAt?.toISOString() || new Date().toISOString(),
@@ -235,15 +247,25 @@ export const createDealerProduct = async (
       vehicleModelId: data.vehicleModelId,
     });
 
+    const policyFields = normalizePolicyInput(data);
+    const spec = normalizeProductSpec(await resolveCategoryKind(categoryId), data);
+    const stock = spec.totalStock ?? data.stock;
+
     const product = new Product({
+      ...policyFields,
+      productKind: spec.productKind,
+      gearType: spec.gearType,
+      attributes: spec.attributes,
+      sizeStock: spec.sizeStock,
+      colors: spec.colors,
       name: data.name.trim(),
       brand: data.brand.trim(),
       categoryId,
       price: data.price,
       originalPrice: finalOriginalPrice,
       discountPercentage: finalDiscountPercentage,
-      stock: data.stock,
-      status: data.stock > 0 ? 'active' : 'out_of_stock',
+      stock,
+      status: stock > 0 ? 'active' : 'out_of_stock',
       images: data.images,
       description: data.description?.trim(),
       vehicleType: data.vehicleType,
@@ -443,6 +465,37 @@ export const updateDealerProduct = async (
       product.returnPolicy = data.returnPolicy?.trim() || undefined;
     }
 
+    const policyUpdates = normalizePolicyInput(data);
+    for (const [key, value] of Object.entries(policyUpdates)) {
+      product.set(key, value);
+    }
+
+    // Helmet / riding gear details: re-check whenever the category or any detail changes.
+    const specTouched =
+      data.category !== undefined ||
+      data.gearType !== undefined ||
+      data.attributes !== undefined ||
+      data.sizeStock !== undefined ||
+      data.colors !== undefined;
+    if (specTouched) {
+      const spec = normalizeProductSpec(await resolveCategoryKind(String(product.categoryId)), {
+        gearType: data.gearType !== undefined ? data.gearType : product.gearType,
+        attributes: data.attributes !== undefined ? data.attributes : product.attributes,
+        sizeStock: data.sizeStock !== undefined ? data.sizeStock : product.sizeStock,
+        colors: data.colors !== undefined ? data.colors : product.colors,
+      });
+      product.productKind = spec.productKind;
+      product.gearType = spec.gearType;
+      product.attributes = spec.attributes;
+      product.sizeStock = spec.sizeStock;
+      product.colors = spec.colors;
+      product.markModified('attributes');
+      if (spec.totalStock !== undefined) {
+        product.stock = spec.totalStock;
+        product.status = spec.totalStock > 0 ? 'active' : 'out_of_stock';
+      }
+    }
+
     if (data.deliveryTimeMinutes !== undefined) {
       product.deliveryTimeMinutes =
         data.deliveryTimeMinutes === null ? undefined : data.deliveryTimeMinutes;
@@ -498,6 +551,10 @@ export const updateProductStock = async (
 
     if (data.stock < 0) {
       throw new AppError('Stock must be a non-negative number', 400);
+    }
+
+    if (product.sizeStock?.length) {
+      throw new AppError('This product has sizes — update stock per size from the product form', 400);
     }
 
     product.stock = data.stock;

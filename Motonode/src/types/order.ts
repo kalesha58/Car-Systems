@@ -1,6 +1,8 @@
 export interface IOrderItem {
   productId: string;
   name: string;
+  /** Chosen size for helmets / riding gear. */
+  size?: string;
   quantity: number;
   price: number;
   total: number;
@@ -26,6 +28,8 @@ export interface ICreateOrderRequest {
   paymentMethod: 'credit_card' | 'debit_card' | 'upi' | 'cash_on_delivery';
   dealerId?: string;
   deliveryLocation?: ILocation;
+  /** Checked and applied by the server; the app's discount is only a preview. */
+  couponCode?: string;
   deliveryInstructions?: string;
   deliveryPreference?: {
     leaveAtDoor?: boolean;

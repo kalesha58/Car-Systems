@@ -50,6 +50,8 @@ import { getServiceCategoriesController } from './controllers/serviceCategoryCon
 import invoiceRoutes from './routes/invoiceRoutes';
 import cors from 'cors';
 import { logger } from './utils/logger';
+import { ensureRiderCatalog } from './services/riderCatalogService';
+import { PRODUCT_KIND_SPECS } from './data/productSpecConfig';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -258,6 +260,10 @@ app.use('/api/dealer', dealerApiRoutes);
 app.use('/api/services', serviceRoutes);
 // Public service category config endpoint (no auth)
 app.get('/api/service-categories', getServiceCategoriesController);
+// Helmet / riding gear fields, sizes and filters (shared by the dealer form, product page and filters).
+app.get('/api/product-specs', (_req, res) => {
+  res.json({ success: true, Response: { specs: PRODUCT_KIND_SPECS } });
+});
 app.use('/api/profile', profileRoutes);
 app.use('/api/user/products', productRoutes);
 logger.info('[Routes] User products route mounted at /api/user/products');
@@ -346,6 +352,10 @@ const initializeDatabase = async (): Promise<void> => {
 };
 
 const initializeServices = (): void => {
+  // Helmets / Riding Gear categories and brands (additive, skipped once present).
+  ensureRiderCatalog({ skipIfPresent: true }).catch((error) =>
+    logger.error('Failed to set up helmet/riding gear catalog', error),
+  );
   try {
     initializeFirebase();
     if (isFirebaseInitialized()) {

@@ -1,4 +1,5 @@
 import { Service, IServiceDocument } from '../models/Service';
+import { addSubCategoryFilter, readSubCategories } from '../utils/serviceSubCategories';
 import {
   IGetServicesRequest,
   ICreateServiceRequest,
@@ -34,9 +35,15 @@ const serviceToIService = (serviceDoc: IServiceDocument): IService => {
     vehicleModel: serviceDoc.vehicleModel,
     vehicleBrand: serviceDoc.vehicleBrand,
     serviceSubCategory: serviceDoc.serviceSubCategory,
+    serviceSubCategories: readSubCategories(serviceDoc),
     servicePackage: serviceDoc.servicePackage as 'premium' | 'basic' | undefined,
     slotDurationMinutes: serviceDoc.slotDurationMinutes,
+    maxBookingsPerSlot: serviceDoc.maxBookingsPerSlot ?? 1,
     slotBookingEnabled: serviceDoc.slotBookingEnabled !== undefined ? serviceDoc.slotBookingEnabled : false,
+    serviceCoverageAreas: serviceDoc.serviceCoverageAreas,
+    travelFeeEnabled: serviceDoc.travelFeeEnabled ?? false,
+    travelFeeFreeKm: serviceDoc.travelFeeFreeKm,
+    travelFeePerKm: serviceDoc.travelFeePerKm,
     createdAt: serviceDoc.createdAt?.toISOString() || new Date().toISOString(),
     updatedAt: serviceDoc.updatedAt?.toISOString() || new Date().toISOString(),
   };
@@ -84,7 +91,7 @@ export const getServices = async (
     }
 
     if (query.serviceSubCategory) {
-      filter.serviceSubCategory = { $regex: query.serviceSubCategory, $options: 'i' };
+      addSubCategoryFilter(filter, query.serviceSubCategory);
     }
 
     if ((query as any).servicePackage) {

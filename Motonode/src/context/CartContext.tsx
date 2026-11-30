@@ -15,18 +15,34 @@ import { getProductId } from '@utils/displayMappers';
 import { getJSON, setJSON, StorageKeys } from '@storage/index';
 import { requireAccount } from '@utils/requireAccount';
 
-interface CartItem {
+export interface CartItem {
   product: IProduct;
   quantity: number;
+  /** Helmets / riding gear are bought in a size (and optionally a colour). */
+  size?: string;
+  color?: string;
+}
+
+/** One cart line per product + size, so M and L of the same helmet are separate lines. */
+export function cartLineKey(item: Pick<CartItem, 'product' | 'size'>): string {
+  const id = getProductId(item.product);
+  return item.size ? `${id}::${item.size}` : id;
+}
+
+/** Products listed with sizes can only be added once a size is chosen. */
+export function productNeedsSize(product: IProduct): boolean {
+  return Boolean(product.sizeStock?.length);
 }
 
 interface CartContextValue {
   items: CartItem[];
   count: number;
   total: number;
-  addItem: (product: IProduct) => void;
-  removeItem: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  addItem: (product: IProduct, options?: { size?: string; color?: string; quantity?: number }) => void;
+  /** Takes a cart line key (see cartLineKey). */
+  removeItem: (lineKey: string) => void;
+  /** Takes a cart line key (see cartLineKey). */
+  updateQuantity: (lineKey: string, quantity: number) => void;
   clearCart: () => void;
   isInCart: (productId: string) => boolean;
 }
@@ -52,19 +68,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addItem = useCallback(
-    (product: IProduct) => {
+    (product: IProduct, options?: { size?: string; color?: string; quantity?: number }) => {
       if (!requireAccount(user, logout, 'add items to your cart')) {
         return;
       }
+      if (productNeedsSize(product) && !options?.size) {
+        return;
+      }
       void runWithMobileCheck(() => {
-        const productId = getProductId(product);
+        const line = { product, size: options?.size, color: options?.color };
+        const key = cartLineKey(line);
+        const qty = Math.max(1, options?.quantity ?? 1);
         setItems(prev => {
-          const existing = prev.find(i => getProductId(i.product) === productId);
+          const existing = prev.find(i => cartLineKey(i) === key);
           const updated = existing
             ? prev.map(i =>
-                getProductId(i.product) === productId ? { ...i, quantity: i.quantity + 1 } : i,
+                cartLineKey(i) === key
+                  ? { ...i, quantity: options?.quantity ? qty : i.quantity + 1, color: line.color ?? i.color }
+                  : i,
               )
-            : [...prev, { product, quantity: 1 }];
+            : [...prev, { ...line, quantity: qty }];
           void setJSON(StorageKeys.CART, updated);
           return updated;
         });
@@ -73,21 +96,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [logout, runWithMobileCheck, user],
   );
 
-  const removeItem = useCallback((productId: string) => {
+  const removeItem = useCallback((lineKey: string) => {
     setItems(prev => {
-      const updated = prev.filter(i => getProductId(i.product) !== productId);
+      const updated = prev.filter(i => cartLineKey(i) !== lineKey);
       void setJSON(StorageKeys.CART, updated);
       return updated;
     });
   }, []);
 
-  const updateQuantity = useCallback((productId: string, quantity: number) => {
+  const updateQuantity = useCallback((lineKey: string, quantity: number) => {
     setItems(prev => {
       const updated =
         quantity <= 0
-          ? prev.filter(i => getProductId(i.product) !== productId)
+          ? prev.filter(i => cartLineKey(i) !== lineKey)
           : prev.map(i =>
-              getProductId(i.product) === productId ? { ...i, quantity } : i,
+              cartLineKey(i) === lineKey ? { ...i, quantity } : i,
             );
       void setJSON(StorageKeys.CART, updated);
       return updated;

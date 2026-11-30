@@ -83,11 +83,19 @@ export function mapServiceBookingToCustomerBooking(sb: IServiceBooking): Custome
   };
 }
 
+/** YYYY-MM-DD in the device's own timezone (toISOString would give the UTC date). */
+export function toLocalDateString(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function getBookingDateOptions(count = 7): { label: string; value: string }[] {
   return Array.from({ length: count }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() + i);
-    const value = d.toISOString().slice(0, 10);
+    const value = toLocalDateString(d);
     let label: string;
     if (i === 0) label = 'Today';
     else if (i === 1) label = 'Tomorrow';

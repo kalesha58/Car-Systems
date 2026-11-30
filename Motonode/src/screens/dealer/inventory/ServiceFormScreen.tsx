@@ -41,9 +41,20 @@ import type { DealerStackParamList } from '@navigation/DealerNavigator';
 
 type Props = NativeStackScreenProps<DealerStackParamList, typeof DealerStackRoutes.ServiceForm>;
 
-type PickerField = 'section' | 'subcategory' | 'package';
+type PickerField = 'section' | 'package';
 
 const MAX_IMAGES = 3;
+
+/** null = use the service duration as the slot length. */
+const SLOT_LENGTH_OPTIONS: Array<{ minutes: number | null; label: string }> = [
+  { minutes: null, label: 'Same as duration' },
+  { minutes: 30, label: '30 min' },
+  { minutes: 45, label: '45 min' },
+  { minutes: 60, label: '1 hr' },
+  { minutes: 90, label: '1.5 hrs' },
+  { minutes: 120, label: '2 hrs' },
+];
+const MAX_BOOKINGS_PER_SLOT = 10;
 
 const DURATIONS = [
   '30 min',
@@ -95,7 +106,8 @@ export function ServiceFormScreen({ route, navigation }: Props) {
 
   const [sectionId, setSectionId] = useState('');
   const [serviceType, setServiceType] = useState<ServiceTypeValue | undefined>();
-  const [serviceSubCategory, setServiceSubCategory] = useState('');
+  // A service can cover several subcategories (e.g. Exterior + Interior wash).
+  const [serviceSubCategories, setServiceSubCategories] = useState<string[]>([]);
   const [servicePackage, setServicePackage] = useState<ServicePackageValue>('basic');
   const [deliveryMode, setDeliveryMode] = useState<DeliveryModeValue | null>(null);
   const [homeService, setHomeService] = useState(false);
@@ -108,6 +120,8 @@ export function ServiceFormScreen({ route, navigation }: Props) {
   const [vehicleModel, setVehicleModel] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [slotBookingEnabled, setSlotBookingEnabled] = useState(true);
+  const [slotLength, setSlotLength] = useState<number | null>(null);
+  const [maxBookingsPerSlot, setMaxBookingsPerSlot] = useState(1);
 
   const [pickerVisible, setPickerVisible] = useState(false);
   const [pickerField, setPickerField] = useState<PickerField>('section');
@@ -122,13 +136,12 @@ export function ServiceFormScreen({ route, navigation }: Props) {
     selectedSection && selectedSection.subcategories.length > 0,
   );
 
-  const subcategoryLabel = useMemo(() => {
-    if (!selectedSection || !serviceSubCategory) return '';
-    return (
-      selectedSection.subcategories.find((s) => s.id === serviceSubCategory)?.label ||
-      serviceSubCategory
+  const toggleSubCategory = (id: string) => {
+    lightHaptic();
+    setServiceSubCategories((current) =>
+      current.includes(id) ? current.filter((s) => s !== id) : [...current, id],
     );
-  }, [selectedSection, serviceSubCategory]);
+  };
 
   const packageLabel = useMemo(() => {
     if (!selectedSection?.packages?.length) {
@@ -175,6 +188,8 @@ export function ServiceFormScreen({ route, navigation }: Props) {
         setImages(service.images?.length ? service.images : []);
         setIsActive(service.isActive !== false);
         setSlotBookingEnabled(service.slotBookingEnabled ?? true);
+        setSlotLength(service.slotDurationMinutes ?? null);
+        setMaxBookingsPerSlot(service.maxBookingsPerSlot ?? 1);
         setHomeService(Boolean(service.homeService));
         setServiceCoverageAreas(service.serviceCoverageAreas || '');
         setTravelFeeEnabled(Boolean(service.travelFeeEnabled));
@@ -186,7 +201,13 @@ export function ServiceFormScreen({ route, navigation }: Props) {
         );
         setVehicleBrand(service.vehicleBrand || '');
         setVehicleModel(service.vehicleModel || '');
-        setServiceSubCategory(service.serviceSubCategory || '');
+        setServiceSubCategories(
+          service.serviceSubCategories?.length
+            ? service.serviceSubCategories
+            : service.serviceSubCategory
+              ? [service.serviceSubCategory]
+              : [],
+        );
         setServicePackage(service.servicePackage === 'premium' ? 'premium' : 'basic');
         setServiceType(service.serviceType as ServiceTypeValue | undefined);
 
@@ -237,7 +258,7 @@ export function ServiceFormScreen({ route, navigation }: Props) {
   const applySection = (section: IServiceSection) => {
     setSectionId(section.id);
     setServiceType(section.serviceType);
-    setServiceSubCategory('');
+    setServiceSubCategories([]);
     setServicePackage('basic');
     setDeliveryMode(null);
     setHomeService(false);
@@ -274,19 +295,12 @@ export function ServiceFormScreen({ route, navigation }: Props) {
 
   const pickerTitle = useMemo(() => {
     if (pickerField === 'section') return 'Select Service Section';
-    if (pickerField === 'subcategory') return 'Select Subcategory';
     return 'Select Package';
   }, [pickerField]);
 
   const pickerOptions = useMemo(() => {
     if (pickerField === 'section') {
       return sections.map((s) => ({ value: s.id, label: s.label }));
-    }
-    if (pickerField === 'subcategory') {
-      return (selectedSection?.subcategories ?? []).map((s) => ({
-        value: s.id,
-        label: s.label,
-      }));
     }
     const packages =
       selectedSection?.packages?.length
@@ -308,15 +322,12 @@ export function ServiceFormScreen({ route, navigation }: Props) {
 
   const selectedPickerValue = useMemo(() => {
     if (pickerField === 'section') return sectionId;
-    if (pickerField === 'subcategory') return serviceSubCategory;
     return servicePackage;
-  }, [pickerField, sectionId, serviceSubCategory, servicePackage]);
+  }, [pickerField, sectionId, servicePackage]);
 
   const handlePickerSelect = (value: string) => {
     if (pickerField === 'section') {
       handleSectionChange(value);
-    } else if (pickerField === 'subcategory') {
-      setServiceSubCategory(value);
     } else {
       setServicePackage(value as ServicePackageValue);
     }
@@ -373,8 +384,8 @@ export function ServiceFormScreen({ route, navigation }: Props) {
       Alert.alert('Missing Fields', 'Please select a service section.');
       return;
     }
-    if (subcategoryRequired && !serviceSubCategory.trim()) {
-      Alert.alert('Missing Fields', 'Please select a subcategory.');
+    if (subcategoryRequired && serviceSubCategories.length === 0) {
+      Alert.alert('Missing Fields', 'Please select at least one subcategory.');
       return;
     }
     let resolvedVehicleType: 'Car' | 'Bike' | undefined;
@@ -425,9 +436,12 @@ export function ServiceFormScreen({ route, navigation }: Props) {
         vehicleType: resolvedVehicleType,
         vehicleBrand: vehicleBrand.trim() || undefined,
         vehicleModel: vehicleModel.trim() || undefined,
-        serviceSubCategory: serviceSubCategory.trim() || undefined,
+        serviceSubCategory: serviceSubCategories[0],
+        serviceSubCategories,
         servicePackage: selectedSection?.hasPackages ? servicePackage : undefined,
         slotBookingEnabled,
+        slotDurationMinutes: slotLength,
+        maxBookingsPerSlot,
         serviceCoverageAreas: resolvedHomeService
           ? serviceCoverageAreas.trim() || undefined
           : undefined,
@@ -635,16 +649,40 @@ export function ServiceFormScreen({ route, navigation }: Props) {
               true,
             )}
 
-            {subcategoryRequired
-              ? renderSelectRow(
-                  'Subcategory',
-                  subcategoryLabel,
-                  'Select subcategory',
-                  () => openPicker('subcategory'),
-                  'list',
-                  true,
-                )
-              : null}
+            {subcategoryRequired && selectedSection ? (
+              <View style={styles.inputWrapper}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Subcategories * (select all that apply)
+                </Text>
+                {selectedSection.subcategories.map((sub) => {
+                  const checked = serviceSubCategories.includes(sub.id);
+                  return (
+                    <Pressable
+                      key={sub.id}
+                      onPress={() => toggleSubCategory(sub.id)}
+                      style={[
+                        styles.checkboxRow,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: checked ? '#E60012' : colors.border,
+                        },
+                      ]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked }}
+                    >
+                      <Feather
+                        name={checked ? 'check-square' : 'square'}
+                        size={18}
+                        color={checked ? '#E60012' : colors.textTertiary}
+                      />
+                      <Text style={[styles.checkboxLabel, { color: colors.textPrimary }]}>
+                        {sub.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
 
             {selectedSection?.hasPackages
               ? renderSelectRow(
@@ -1145,6 +1183,84 @@ export function ServiceFormScreen({ route, navigation }: Props) {
                 thumbColor="#ffffff"
               />
             </View>
+
+            {slotBookingEnabled ? (
+              <View style={styles.inputWrapper}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Time slot length
+                </Text>
+                <View style={styles.chipRow}>
+                  {SLOT_LENGTH_OPTIONS.map((opt) => {
+                    const selected = slotLength === opt.minutes;
+                    return (
+                      <Pressable
+                        key={opt.label}
+                        onPress={() => {
+                          lightHaptic();
+                          setSlotLength(opt.minutes);
+                        }}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: selected ? '#E60012' : colors.card,
+                            borderColor: selected ? '#E60012' : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.chipText, { color: selected ? '#fff' : colors.textSecondary }]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Text style={[styles.inputLabel, { color: colors.textSecondary, marginTop: 10 }]}>
+                  Customers per time slot
+                </Text>
+                <View style={styles.stepperRow}>
+                  <Pressable
+                    style={[styles.stepperBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                    onPress={() => setMaxBookingsPerSlot((n) => Math.max(1, n - 1))}
+                    accessibilityLabel="Fewer customers per slot"
+                  >
+                    <Feather name="minus" size={16} color={colors.textPrimary} />
+                  </Pressable>
+                  <Text style={[styles.stepperValue, { color: colors.textPrimary }]}>
+                    {maxBookingsPerSlot}
+                  </Text>
+                  <Pressable
+                    style={[styles.stepperBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                    onPress={() => setMaxBookingsPerSlot((n) => Math.min(MAX_BOOKINGS_PER_SLOT, n + 1))}
+                    accessibilityLabel="More customers per slot"
+                  >
+                    <Feather name="plus" size={16} color={colors.textPrimary} />
+                  </Pressable>
+                </View>
+
+                <Text style={[styles.slotHint, { color: colors.textTertiary }]}>
+                  Time slots are created from the working days and hours in your Business Registration.
+                </Text>
+
+                {isEdit && editId ? (
+                  <Pressable
+                    style={[styles.manageSlotsBtn, { borderColor: '#E60012' }]}
+                    onPress={() => {
+                      lightHaptic();
+                      navigation.navigate(DealerStackRoutes.ManageSlots, {
+                        serviceId: editId,
+                        serviceName: name,
+                      });
+                    }}
+                  >
+                    <Feather name="clock" size={14} color="#E60012" />
+                    <Text style={styles.manageSlotsText}>Manage time slots</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
           </View>
         </ScrollView>
 
@@ -1349,6 +1465,39 @@ const styles = StyleSheet.create({
   },
   dropdownIcon: { marginLeft: 8 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  stepperBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperValue: { fontSize: 16, fontFamily: 'Inter_700Bold', minWidth: 24, textAlign: 'center' },
+  slotHint: { fontSize: 11, lineHeight: 16, marginTop: 8 },
+  manageSlotsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    marginTop: 10,
+  },
+  manageSlotsText: { color: '#E60012', fontSize: 13, fontFamily: 'Inter_700Bold' },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  checkboxLabel: { fontSize: 13, fontFamily: 'Inter_600SemiBold', flex: 1 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
