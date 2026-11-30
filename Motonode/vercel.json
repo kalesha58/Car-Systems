@@ -1,4 +1,5 @@
 {
   "buildCommand": "npm run web:build",
-  "outputDirectory": "dist-web"
+  "outputDirectory": "dist-web",
+  "rewrites": [{ "source": "/((?!.*\\.[a-zA-Z0-9]+$).*)", "destination": "/index.html" }]
 }

@@ -42,7 +42,11 @@ function App() {
                           <ServiceBookingProvider>
                             <AppStatusBar />
                             <AppShell>
-                              <NavigationContainer ref={navigationRef} linking={linking}>
+                              <NavigationContainer
+                                ref={navigationRef}
+                                linking={linking}
+                                documentTitle={{ formatter: () => 'Motonode' }}
+                              >
                                 <RootNavigator />
                                 <PushNotificationHandler />
                               </NavigationContainer>
