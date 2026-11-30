@@ -29,7 +29,24 @@ export async function getDealerProfile(): Promise<DealerProfile> {
   return data;
 }
 
-export async function fetchDealerOnboarding(): Promise<DealerOnboardingSnapshot> {
+// Several start-up steps ask for the onboarding status at once; share one request.
+let onboardingInFlight: { at: number; promise: Promise<DealerOnboardingSnapshot> } | null = null;
+const ONBOARDING_SHARE_MS = 3000;
+
+export function fetchDealerOnboarding(): Promise<DealerOnboardingSnapshot> {
+  const now = Date.now();
+  if (onboardingInFlight && now - onboardingInFlight.at < ONBOARDING_SHARE_MS) {
+    return onboardingInFlight.promise;
+  }
+  const promise = requestDealerOnboarding();
+  onboardingInFlight = { at: now, promise };
+  promise.catch(() => {
+    onboardingInFlight = null;
+  });
+  return promise;
+}
+
+async function requestDealerOnboarding(): Promise<DealerOnboardingSnapshot> {
   const response = await api.get<{ success: boolean; Response: DealerOnboardingSnapshot }>(
     '/dealer/me/onboarding',
   );
@@ -440,4 +457,35 @@ export async function updateDealerServiceSlot(
     updates,
   );
   return response.data.Response;
+}
+
+export interface IDealerInventorySummary {
+  products: number;
+  lowStock: number;
+  vehicles: number;
+  services: number;
+}
+
+/** Counts only — the dashboard and profile don't need every item just to count them. */
+export async function getDealerInventorySummary(): Promise<IDealerInventorySummary> {
+  const response = await api.get<{ success: boolean; Response: IDealerInventorySummary }>(
+    '/dealer/inventory-summary',
+  );
+  return response.data.Response;
+}
+
+/** One product (for the edit form) instead of downloading the whole inventory. */
+export async function getDealerProductById(id: string): Promise<IProduct | null> {
+  const response = await api.get<{ success: boolean; Response: IProduct }>(`/dealer/products/${id}`);
+  return response.data.Response ?? null;
+}
+
+export async function getDealerServiceById(id: string): Promise<IService | null> {
+  const response = await api.get<{ success: boolean; Response: IService }>(`/dealer/services/${id}`);
+  return response.data.Response ?? null;
+}
+
+export async function getDealerVehicleById(id: string): Promise<IDealerVehicle | null> {
+  const response = await api.get<{ success: boolean; Response: IDealerVehicle }>(`/dealer/vehicles/${id}`);
+  return response.data.Response ?? null;
 }

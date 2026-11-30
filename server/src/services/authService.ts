@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { parseLoginIdentifier } from '../utils/loginIdentifier';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
@@ -237,24 +238,31 @@ export const login = async (
   const { email, password } = data;
 
   if (!email) {
-    throw new AppError('Email is required', 400);
+    throw new AppError('Email or phone number is required', 400);
   }
 
   if (!password) {
     throw new AppError('Password is required', 400);
   }
 
-  // Normalize email; keep password as-is because spaces are valid characters in passwords.
-  const normalizedEmail = email.trim().toLowerCase();
-  const rawEmailLowercase = email.toLowerCase();
+  // The login box accepts an email or a mobile number; keep password as-is (spaces are valid).
+  const identifier = parseLoginIdentifier(email);
+  if (!identifier) {
+    throw new AppError('Enter a valid email or 10-digit mobile number', 400);
+  }
+  const normalizedEmail = identifier.value; // email, or the 10-digit phone (used in logs below)
 
-  logger.info(`Login attempt for email: ${normalizedEmail}, password length: ${password.length}`);
+  logger.info(`Login attempt by ${identifier.type}, password length: ${password.length}`);
 
-  // Find user by email and explicitly select password field (since it has select: false)
-  const emailCandidates = rawEmailLowercase === normalizedEmail
-    ? [normalizedEmail]
-    : [normalizedEmail, rawEmailLowercase];
-  const signUpUser = await SignUp.findOne({ email: { $in: emailCandidates } }).select('+password');
+  let signUpUser;
+  if (identifier.type === 'phone') {
+    signUpUser = await SignUp.findOne({ phone: identifier.value }).select('+password');
+  } else {
+    const rawEmailLowercase = email.toLowerCase();
+    const emailCandidates =
+      rawEmailLowercase === identifier.value ? [identifier.value] : [identifier.value, rawEmailLowercase];
+    signUpUser = await SignUp.findOne({ email: { $in: emailCandidates } }).select('+password');
+  }
 
   if (!signUpUser) {
     logger.warn(`Login failed: User not found for email: ${normalizedEmail}`);

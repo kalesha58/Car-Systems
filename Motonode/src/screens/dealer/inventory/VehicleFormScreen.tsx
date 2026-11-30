@@ -24,12 +24,10 @@ import { useColors } from '@hooks/useColors';
 import {
   createDealerVehicle,
   deleteDealerVehicle,
-  getDealerInventoryVehicles,
-  updateDealerVehicle,
+  updateDealerVehicle, getDealerVehicleById,
 } from '@services/dealer.service';
 import { getDropdownOptions } from '@services/dropdown.service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
-import { getVehicleId } from '@utils/displayMappers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import type { DealerStackParamList } from '@navigation/DealerNavigator';
 import type {
@@ -158,10 +156,7 @@ export function VehicleFormScreen({ route, navigation }: Props) {
     (async () => {
       try {
         setLoadingVehicle(true);
-        const response = await getDealerInventoryVehicles({ limit: 1000 });
-        const vehicle = (response.Response?.vehicles ?? []).find(
-          (item) => getVehicleId(item) === editId,
-        );
+        const vehicle = await getDealerVehicleById(editId);
         if (!cancelled && vehicle) {
           setImages(vehicle.images?.length ? vehicle.images : []);
           setVehicleType(

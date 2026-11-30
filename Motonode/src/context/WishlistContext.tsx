@@ -24,13 +24,16 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const [wishlist, setWishlist] = useState<string[]>([]);
 
+  // Reload when the account changes (logout clears the saved wishlist).
   useEffect(() => {
+    let cancelled = false;
     getJSON<string[]>(StorageKeys.WISHLIST).then(data => {
-      if (data) {
-        setWishlist(data);
-      }
+      if (!cancelled) setWishlist(data ?? []);
     });
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const toggleWishlist = useCallback((id: string) => {
     if (!requireAccount(user, logout, 'save items to your wishlist')) {

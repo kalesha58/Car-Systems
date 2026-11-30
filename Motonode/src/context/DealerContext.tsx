@@ -20,6 +20,7 @@ import {
 } from '@data/dealerData';
 import { StorageKeys } from '@storage/index';
 import { fetchDealerOnboarding } from '@services/dealer.service';
+import { useAuth } from '@context/AuthContext';
 
 interface DealerContextValue {
   dealerType: DealerType | null;
@@ -42,23 +43,56 @@ export function DealerProvider({ children }: { children: ReactNode }) {
   const [businessProfile, setBusinessProfile] = useState<BusinessProfile | null>(null);
   const [registrationCompleted, setRegistrationCompleted] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const { user } = useAuth();
+  const userId = user && !user.isGuest ? user.id : null;
 
   const capabilities = useMemo(
     () => getCapabilitiesForDealerType(dealerType),
     [dealerType],
   );
 
+  // Reload whenever the signed-in account changes; never show another account's details.
   useEffect(() => {
-    void loadDealerData();
-  }, []);
+    setDealerType(null);
+    setBusinessProfile(null);
+    setRegistrationCompleted(false);
+    void loadDealerData(userId);
+  }, [userId]);
 
-  async function loadDealerData() {
+  async function loadDealerData(currentUserId: string | null) {
     try {
-      const [typeStr, profileStr, regStr] = await Promise.all([
+      const [typeStr, profileStr, regStr, ownerId] = await Promise.all([
         AsyncStorage.getItem(StorageKeys.DEALER_TYPE),
         AsyncStorage.getItem(StorageKeys.BUSINESS_PROFILE),
         AsyncStorage.getItem(StorageKeys.REGISTRATION_COMPLETED),
+        AsyncStorage.getItem(StorageKeys.DEALER_OWNER_ID),
       ]);
+
+      // Details saved before owner tagging existed: keep them only if the server confirms this
+      // account registered as that dealer type; otherwise they belong to someone else.
+      let adoptLegacy = false;
+      if (currentUserId && !ownerId && (typeStr || profileStr || regStr)) {
+        try {
+          const snapshot = await fetchDealerOnboarding();
+          adoptLegacy = Boolean(snapshot.businessType) && snapshot.businessType === typeStr;
+        } catch {
+          adoptLegacy = false;
+        }
+        if (adoptLegacy) await AsyncStorage.setItem(StorageKeys.DEALER_OWNER_ID, currentUserId);
+      }
+
+      // Saved details from a different (or unknown) account: drop them.
+      if (!currentUserId || (ownerId && ownerId !== currentUserId) || (!ownerId && !adoptLegacy && (typeStr || profileStr || regStr))) {
+        await Promise.all(
+          [
+            StorageKeys.DEALER_TYPE,
+            StorageKeys.BUSINESS_PROFILE,
+            StorageKeys.REGISTRATION_COMPLETED,
+            StorageKeys.DEALER_OWNER_ID,
+          ].map((key) => AsyncStorage.removeItem(key)),
+        );
+        return;
+      }
 
       if (isKnownDealerType(typeStr)) {
         setDealerType(typeStr);
@@ -77,20 +111,27 @@ export function DealerProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const markOwner = useCallback(async () => {
+    if (userId) await AsyncStorage.setItem(StorageKeys.DEALER_OWNER_ID, userId);
+  }, [userId]);
+
   const saveDealerType = useCallback(async (type: DealerType) => {
-    await AsyncStorage.setItem(StorageKeys.DEALER_TYPE, type);
+    await Promise.all([AsyncStorage.setItem(StorageKeys.DEALER_TYPE, type), markOwner()]);
     setDealerType(type);
-  }, []);
+  }, [markOwner]);
 
   const saveBusinessProfile = useCallback(async (profile: BusinessProfile) => {
-    await AsyncStorage.setItem(StorageKeys.BUSINESS_PROFILE, JSON.stringify(profile));
+    await Promise.all([
+      AsyncStorage.setItem(StorageKeys.BUSINESS_PROFILE, JSON.stringify(profile)),
+      markOwner(),
+    ]);
     setBusinessProfile(profile);
-  }, []);
+  }, [markOwner]);
 
   const completeRegistration = useCallback(async () => {
-    await AsyncStorage.setItem(StorageKeys.REGISTRATION_COMPLETED, 'true');
+    await Promise.all([AsyncStorage.setItem(StorageKeys.REGISTRATION_COMPLETED, 'true'), markOwner()]);
     setRegistrationCompleted(true);
-  }, []);
+  }, [markOwner]);
 
   const resetRegistration = useCallback(async () => {
     await Promise.all([
@@ -112,13 +153,13 @@ export function DealerProvider({ children }: { children: ReactNode }) {
       }
 
       // Prefer server registration type over stale local storage
-      await AsyncStorage.setItem(StorageKeys.DEALER_TYPE, serverType);
+      await Promise.all([AsyncStorage.setItem(StorageKeys.DEALER_TYPE, serverType), markOwner()]);
       setDealerType(serverType);
       return serverType;
     } catch {
       return null;
     }
-  }, []);
+  }, [markOwner]);
 
   const value = useMemo(
     () => ({

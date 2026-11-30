@@ -1,3 +1,3 @@
 export { getString, setString, getJSON, setJSON, remove, clearAll } from './asyncStorage';
-export { StorageKeys } from './keys';
+export { StorageKeys, USER_SCOPED_KEYS } from './keys';
 export type { StorageKey } from './keys';

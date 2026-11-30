@@ -20,7 +20,7 @@ import {
 } from '@services/firebaseAuthBridge';
 import { registerFcmToken, unregisterFcmToken } from '@services/fcmTokenService';
 import { markPendingLoginGreeting } from '@services/pushMessagingService';
-import { getString, getJSON, remove, setJSON, setString, StorageKeys } from '@storage/index';
+import { getString, getJSON, remove, setJSON, setString, StorageKeys, USER_SCOPED_KEYS } from '@storage/index';
 import { mapServerUserToAuthUser } from '@utils/mapAuthUser';
 import auth from '@react-native-firebase/auth';
 import type { LoginResult } from '../types/api';
@@ -187,6 +187,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearFirebaseAuthBridgeState();
     await auth().signOut().catch(() => {});
     await logoutApi();
+    // Clear this account's saved data first, so screens that reload on user change start clean.
+    await Promise.all(USER_SCOPED_KEYS.map((key) => remove(key)));
     setUser(null);
     await remove(StorageKeys.USER);
   }, [user?.isGuest, user?.id]);

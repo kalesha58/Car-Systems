@@ -27,16 +27,13 @@ import {
 import { useColors } from '@hooks/useColors';
 import { useDealerOnboardingStatus } from '@hooks/useDealerOnboardingStatus';
 import {
-  getDealerInventoryVehicles,
-  getDealerProducts,
-  getDealerServices,
+  getDealerInventorySummary,
 } from '@services/dealer.service';
 import { getUnreadNotificationCount } from '@services/notification.service';
 import { getDealerOrderStats } from '@services/order.service';
 import { getDealerTestDrives } from '@services/testDrive.service';
 import {
   formatCurrency,
-  getProductStockStatus,
 } from '@utils/displayMappers';
 import { lightHaptic } from '@utils/haptics';
 import { cardShadow, elevatedCardShadow } from '@utils/shadows';
@@ -116,32 +113,20 @@ export function DealerDashboardScreen() {
 
     try {
       setLoading(true);
-      const [productsRes, vehiclesRes, servicesRes, orderStats, testDrivesRes] =
-        await Promise.all([
-          capabilities.hasProducts ? getDealerProducts({ limit: 1000 }) : Promise.resolve(null),
-          capabilities.hasVehicles ? getDealerInventoryVehicles({ limit: 1000 }) : Promise.resolve(null),
-          capabilities.hasServices ? getDealerServices({ limit: 1000 }) : Promise.resolve(null),
-          getDealerOrderStats(),
-          capabilities.hasDrive ? getDealerTestDrives({ limit: 100 }) : Promise.resolve(null),
-        ]);
+      // One small counts request instead of downloading up to 1,000 of each item.
+      const [summary, orderStats, testDrivesRes] = await Promise.all([
+        getDealerInventorySummary(),
+        getDealerOrderStats(),
+        capabilities.hasDrive ? getDealerTestDrives({ limit: 100 }) : Promise.resolve(null),
+      ]);
 
-      const products = productsRes?.Response?.products ?? [];
-      const vehicles = vehiclesRes?.Response?.vehicles ?? [];
-      const services = servicesRes?.Response?.services ?? [];
-      const testDrives = testDrivesRes?.Response?.testDrives ?? [];
-
-      setProductCount(products.length);
-      setVehicleCount(vehicles.length);
-      setServiceCount(services.length);
-      setTestDriveCount(testDrives.length);
+      setProductCount(capabilities.hasProducts ? summary.products : 0);
+      setVehicleCount(capabilities.hasVehicles ? summary.vehicles : 0);
+      setServiceCount(capabilities.hasServices ? summary.services : 0);
+      setTestDriveCount(testDrivesRes?.Response?.testDrives?.length ?? 0);
       setOrderCount(orderStats.total ?? 0);
       setRevenueMtd(orderStats.totalRevenue ?? 0);
-      setLowStockCount(
-        products.filter((p) => {
-          const status = getProductStockStatus(p.stock);
-          return status === 'low_stock' || status === 'out_of_stock';
-        }).length,
-      );
+      setLowStockCount(capabilities.hasProducts ? summary.lowStock : 0);
     } catch {
       setProductCount(0);
       setVehicleCount(0);

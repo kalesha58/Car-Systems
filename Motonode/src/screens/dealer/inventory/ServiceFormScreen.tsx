@@ -24,8 +24,7 @@ import { useColors } from '@hooks/useColors';
 import {
   createDealerService,
   deleteDealerService,
-  getDealerServices,
-  updateDealerService,
+  updateDealerService, getDealerServiceById,
 } from '@services/dealer.service';
 import {
   getServiceCategories,
@@ -35,7 +34,7 @@ import {
   type ServiceTypeValue,
 } from '@services/serviceCategory.service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
-import { getServiceDurationLabel, getServiceId, parseDurationMinutes } from '@utils/displayMappers';
+import { getServiceDurationLabel, parseDurationMinutes } from '@utils/displayMappers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import type { DealerStackParamList } from '@navigation/DealerNavigator';
 
@@ -170,16 +169,13 @@ export function ServiceFormScreen({ route, navigation }: Props) {
     (async () => {
       try {
         setLoadingService(true);
-        const [categories, response] = await Promise.all([
+        const [categories, service] = await Promise.all([
           getServiceCategories(),
-          getDealerServices({ limit: 1000 }),
+          getDealerServiceById(editId),
         ]);
         if (cancelled) return;
         setSections(categories.sections);
 
-        const service = (response.Response?.services ?? []).find(
-          (item) => getServiceId(item) === editId,
-        );
         if (!service) return;
 
         setName(service.name);

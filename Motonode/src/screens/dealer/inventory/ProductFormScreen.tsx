@@ -24,12 +24,10 @@ import { useColors } from '@hooks/useColors';
 import {
   createDealerProduct,
   deleteDealerProduct,
-  getDealerProducts,
-  updateDealerProduct,
+  updateDealerProduct, getDealerProductById,
 } from '@services/dealer.service';
 import { getDropdownOptions } from '@services/dropdown.service';
 import { getApiErrorMessage } from '@utils/apiHelpers';
-import { getProductId } from '@utils/displayMappers';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import type { DealerStackParamList } from '@navigation/DealerNavigator';
 import type { DropdownOption } from '../../../types/dropdown';
@@ -54,8 +52,12 @@ const DELIVERY_DAY_OPTIONS = [
 ] as const;
 
 /** 0 means the product cannot be returned. */
+/** Shown at the end of the brand list; picking it asks for the company name. */
+const OTHER_BRAND = 'Other';
+
 const RETURN_DAY_OPTIONS = [
   { days: 0, label: 'No return' },
+  { days: 3, label: '3 days' },
   { days: 7, label: '7 days' },
   { days: 10, label: '10 days' },
   { days: 15, label: '15 days' },
@@ -122,6 +124,9 @@ export function ProductFormScreen({ route, navigation }: Props) {
 
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
+  // Brand not in the list: dealer picks "Other" and types the company name.
+  const [brandIsOther, setBrandIsOther] = useState(false);
+  const [customBrand, setCustomBrand] = useState('');
   const [categoryValue, setCategoryValue] = useState('');
   const [categoryLabel, setCategoryLabel] = useState('');
   const [price, setPrice] = useState('');
@@ -188,14 +193,28 @@ export function ProductFormScreen({ route, navigation }: Props) {
   );
   const sizedTotalStock = sizeStock.reduce((sum, s) => sum + (s.stock || 0), 0);
 
-  // Brand list for this kind of product (helmet brands for helmets, etc.).
+  // Brand list for this kind of product (helmet brands for helmets, etc.), always ending in "Other".
   const brandOptions = useMemo(() => {
     const group = kindSpec?.brandGroup ?? 'general';
-    return productBrands.filter((b) => {
-      const groups = b.groups?.length ? b.groups : ['general'];
-      return groups.includes(group);
-    });
+    const list = productBrands.filter(
+      (b) => b.label !== OTHER_BRAND && (b.groups?.length ? b.groups : ['general']).includes(group),
+    );
+    return [...list, { label: OTHER_BRAND, value: OTHER_BRAND }];
   }, [productBrands, kindSpec?.brandGroup]);
+
+  // Editing a product whose brand isn't in the list: show it as "Other" + its name.
+  useEffect(() => {
+    if (!brand || brandIsOther || productBrands.length === 0) return;
+    if (!productBrands.some((b) => b.label === brand)) {
+      setBrandIsOther(true);
+      setCustomBrand(brand);
+    }
+  }, [brand, brandIsOther, productBrands]);
+
+  const parsedPriceValue = parseFloat(price);
+  const parsedMrpValue = parseFloat(mrp);
+  const priceAboveMrp =
+    Number.isFinite(parsedPriceValue) && Number.isFinite(parsedMrpValue) && parsedMrpValue > 0 && parsedPriceValue > parsedMrpValue;
 
   useEffect(() => {
     void getProductSpecs().then(setSpecs);
@@ -284,10 +303,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
     (async () => {
       try {
         setLoadingProduct(true);
-        const response = await getDealerProducts({ limit: 1000 });
-        const product = (response.Response?.products ?? []).find(
-          (item) => getProductId(item) === editId,
-        );
+        const product = await getDealerProductById(editId);
         if (!cancelled && product) {
           setName(product.name);
           setBrand(product.brand);
@@ -461,7 +477,14 @@ export function ProductFormScreen({ route, navigation }: Props) {
   const handleDropdownSelect = (option: DropdownOption) => {
     switch (dropdownField) {
       case 'brand':
-        setBrand(option.label);
+        if (option.label === OTHER_BRAND) {
+          setBrandIsOther(true);
+          setBrand('');
+        } else {
+          setBrandIsOther(false);
+          setCustomBrand('');
+          setBrand(option.label);
+        }
         break;
       case 'category':
         if (option.productKind !== selectedCategory?.productKind) {
@@ -520,14 +543,19 @@ export function ProductFormScreen({ route, navigation }: Props) {
 
   const handleSave = async () => {
     const trimmedName = name.trim();
-    const trimmedBrand = brand.trim();
+    const trimmedBrand = (brandIsOther ? customBrand : brand).trim();
     const trimmedDescription = description.trim();
     const parsedPrice = parseFloat(price);
     const stockNum = parseInt(stock, 10);
     const parsedMrp = parseFloat(mrp) || parsedPrice;
 
     if (!trimmedName || !trimmedBrand || !categoryValue) {
-      Alert.alert('Missing Fields', 'Please fill in Name, Brand, and Category.');
+      Alert.alert(
+        'Missing Fields',
+        brandIsOther && !trimmedBrand
+          ? 'Please type the company name for the brand.'
+          : 'Please fill in Name, Brand, and Category.',
+      );
       return;
     }
     if (!trimmedDescription) {
@@ -540,6 +568,10 @@ export function ProductFormScreen({ route, navigation }: Props) {
     }
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
       Alert.alert('Invalid Price', 'Price must be greater than 0.');
+      return;
+    }
+    if (priceAboveMrp) {
+      Alert.alert('Check Price', 'Selling price should be less than or equal to the MRP.');
       return;
     }
     if (kindSpec) {
@@ -845,7 +877,7 @@ export function ProductFormScreen({ route, navigation }: Props) {
             </View>
 
             {brandOptions.length > 0
-              ? renderSelectRow('Brand', brand, 'Select brand', () => openDropdown('brand'), 'shield', true)
+              ? renderSelectRow('Brand', brandIsOther ? OTHER_BRAND : brand, 'Select brand', () => openDropdown('brand'), 'shield', true)
               : (
                 <View style={styles.inputWrapper}>
                   <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Brand *</Text>
@@ -865,6 +897,23 @@ export function ProductFormScreen({ route, navigation }: Props) {
                   />
                 </View>
               )}
+
+            {brandIsOther && brandOptions.length > 0 ? (
+              <View style={styles.inputWrapper}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>Company name *</Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    { backgroundColor: colors.card, borderColor: colors.border, color: colors.textPrimary },
+                  ]}
+                  placeholder="Type the brand / company name"
+                  placeholderTextColor={colors.textTertiary}
+                  value={customBrand}
+                  onChangeText={setCustomBrand}
+                  autoCapitalize="words"
+                />
+              </View>
+            ) : null}
 
             {renderSelectRow(
               'Category',
@@ -989,6 +1038,11 @@ export function ProductFormScreen({ route, navigation }: Props) {
                 />
               </View>
             </View>
+            {priceAboveMrp ? (
+              <Text style={[styles.inputLabel, { color: colors.destructive }]}>
+                Selling price should be less than or equal to the MRP.
+              </Text>
+            ) : null}
             {kindSpec ? (
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                 Stock is set per size below — total {sizedTotalStock} units.

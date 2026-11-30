@@ -5,6 +5,8 @@ import { BusinessRegistration } from '../../models/BusinessRegistration';
 import { resolveBatteryTypeName } from '../../utils/batteryProduct';
 import { resolveDealerCatalogIds } from '../../utils/dealerCatalogIds';
 import { resolveVehicleBrandModelNames } from '../../utils/vehicleProductMapping';
+import { VehicleBrand } from '../../models/VehicleBrand';
+import { VehicleModel } from '../../models/VehicleModel';
 import { NotFoundError } from '../../utils/errorHandler';
 import { logger } from '../../utils/logger';
 
@@ -131,17 +133,65 @@ const getDealerInfoByUserId = async (userId: string): Promise<IDealerInfo | null
 };
 
 /**
+ * Load categories, dealers and vehicle names for a whole page of products in a few queries,
+ * instead of several lookups per product.
+ */
+const loadListLookups = async (products: IProductDocument[]) => {
+  const validIds = (ids: Array<string | undefined>) =>
+    Array.from(new Set(ids.filter((id): id is string => !!id && mongoose.Types.ObjectId.isValid(id))));
+  const categoryIds = validIds(products.map(p => String(p.categoryId)));
+  const dealerIds = validIds(products.map(p => String(p.userId)));
+  const brandIds = validIds(products.map(p => p.vehicleBrandId));
+  const modelIds = validIds(products.map(p => p.vehicleModelId));
+
+  const [categories, regsById, regsByUser, brands, models] = await Promise.all([
+    categoryIds.length ? Category.find({ _id: { $in: categoryIds } }).select('name').lean() : [],
+    dealerIds.length
+      ? BusinessRegistration.find({ _id: { $in: dealerIds }, status: 'approved' })
+          .select('businessName type address gst userId')
+          .lean()
+      : [],
+    dealerIds.length
+      ? BusinessRegistration.find({ userId: { $in: dealerIds }, status: 'approved' })
+          .select('businessName type address gst userId')
+          .lean()
+      : [],
+    brandIds.length ? VehicleBrand.find({ _id: { $in: brandIds } }).select('name').lean() : [],
+    modelIds.length ? VehicleModel.find({ _id: { $in: modelIds } }).select('name').lean() : [],
+  ]);
+
+  const toDealer = (r: any): IDealerInfo => ({
+    id: String(r._id),
+    businessName: r.businessName,
+    type: r.type,
+    address: r.address,
+    gst: r.gst,
+  });
+  const dealers = new Map<string, IDealerInfo>();
+  for (const r of regsById as any[]) dealers.set(String(r._id), toDealer(r));
+  for (const r of regsByUser as any[]) if (r.userId) dealers.set(String(r.userId), toDealer(r));
+
+  return {
+    categories: new Map((categories as any[]).map(c => [String(c._id), { name: c.name as string }])),
+    dealers,
+    vehicleBrands: new Map((brands as any[]).map(b => [String(b._id), b.name as string])),
+    vehicleModels: new Map((models as any[]).map(m => [String(m._id), m.name as string])),
+  };
+};
+
+/**
  * Convert product document to IProductWithDealer interface
  */
 const productToIProductWithDealer = async (
   productDoc: IProductDocument,
 ): Promise<IProductWithDealer> => {
-  const category = await getCategoryByIdSafe(productDoc.categoryId);
-  const dealerInfo = await getDealerInfoByUserId(productDoc.userId);
-  const vehicleNames = await resolveVehicleBrandModelNames(
-    productDoc.vehicleBrandId,
-    productDoc.vehicleModelId,
-  );
+  // Independent lookups — run together instead of one after another.
+  const [category, dealerInfo, vehicleNames, batteryTypeName] = await Promise.all([
+    getCategoryByIdSafe(productDoc.categoryId),
+    getDealerInfoByUserId(productDoc.userId),
+    resolveVehicleBrandModelNames(productDoc.vehicleBrandId, productDoc.vehicleModelId),
+    resolveBatteryTypeName(productDoc.batteryTypeId),
+  ]);
 
   return {
     id: (productDoc._id as any).toString(),
@@ -172,7 +222,7 @@ const productToIProductWithDealer = async (
     colors: productDoc.colors,
     isSparePart: productDoc.isSparePart,
     batteryTypeId: productDoc.batteryTypeId,
-    batteryTypeName: await resolveBatteryTypeName(productDoc.batteryTypeId),
+    batteryTypeName,
     voltageV: productDoc.voltageV,
     vehicleBrandId: productDoc.vehicleBrandId,
     vehicleModelId: productDoc.vehicleModelId,
@@ -263,9 +313,11 @@ export const getAllProductsForUsers = async (
 
     // Convert products - no dealer info assignment needed
     // Backend already ensures only approved dealers can add products
+    const lookups = await loadListLookups(products);
     const productsWithDealer = await Promise.all(
       products.map(async (productDoc: IProductDocument) => {
-        const category = await getCategoryByIdSafe(productDoc.categoryId);
+        const category = lookups.categories.get(String(productDoc.categoryId));
+        const dealerInfo = lookups.dealers.get(String(productDoc.userId));
 
         return {
           id: (productDoc._id as any).toString(),
@@ -295,9 +347,17 @@ export const getAllProductsForUsers = async (
           sizeStock: productDoc.sizeStock,
           colors: productDoc.colors,
           isSparePart: productDoc.isSparePart,
+          vehicleBrandId: productDoc.vehicleBrandId,
+          vehicleModelId: productDoc.vehicleModelId,
+          vehicleBrandName: productDoc.vehicleBrandId
+            ? lookups.vehicleBrands.get(productDoc.vehicleBrandId)
+            : undefined,
+          vehicleModelName: productDoc.vehicleModelId
+            ? lookups.vehicleModels.get(productDoc.vehicleModelId)
+            : undefined,
           averageRating: productDoc.averageRating ?? 0,
           reviewCount: productDoc.reviewCount ?? 0,
-          dealer: undefined, // No dealer info assignment - backend already validates approved dealers
+          dealer: dealerInfo ?? undefined,
           createdAt: productDoc.createdAt?.toISOString() || new Date().toISOString(),
           updatedAt: productDoc.updatedAt?.toISOString() || new Date().toISOString(),
         };

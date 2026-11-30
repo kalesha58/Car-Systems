@@ -22,7 +22,7 @@ import { DealerStackRoutes, DealerTabRoutes } from '@constants/routes';
 import { useAuth, useDealer } from '@context/index';
 import { useColors } from '@hooks/useColors';
 import { useDealerOnboardingStatus } from '@hooks/useDealerOnboardingStatus';
-import { getDealerProducts } from '@services/dealer.service';
+import { getDealerInventorySummary } from '@services/dealer.service';
 import { getDealerOrderStats } from '@services/order.service';
 import { lightHaptic, successHaptic } from '@utils/haptics';
 import { useTheme } from '@context/ThemeContext';
@@ -78,11 +78,11 @@ export function DealerProfileScreen() {
 
   const fetchProfileStats = useCallback(async () => {
     try {
-      const [productsRes, orderStats] = await Promise.all([
-        getDealerProducts({ limit: 1000 }),
+      const [summary, orderStats] = await Promise.all([
+        getDealerInventorySummary(),
         getDealerOrderStats(),
       ]);
-      setProductCount(productsRes.Response?.products?.length ?? 0);
+      setProductCount(summary.products);
       setDeliveredOrders(orderStats.delivered ?? 0);
       setTotalRevenue(orderStats.totalRevenue ?? 0);
     } catch {

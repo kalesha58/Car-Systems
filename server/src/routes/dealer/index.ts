@@ -12,6 +12,7 @@ import customerEnquiryRoutes from './customerEnquiryRoutes';
 import serviceBookingRoutes from './serviceBookingRoutes';
 import serviceSlotRoutes from './serviceSlotRoutes';
 import upiVerificationRoutes from './upiVerificationRoutes';
+import inventorySummaryRoutes from './inventorySummaryRoutes';
 
 const router = Router();
 
@@ -23,6 +24,7 @@ router.use('/business-registration', businessRegistrationRoutes);
 router.use('/orders', orderRoutes);
 router.use('/vehicles', vehicleRoutes);
 router.use('/products', productRoutes);
+router.use('/inventory-summary', inventorySummaryRoutes);
 router.use('/services', serviceRoutes);
 router.use('/services/:serviceId/slots', serviceSlotRoutes);
 router.use('/payout', payoutRoutes);

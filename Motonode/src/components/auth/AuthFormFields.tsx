@@ -47,6 +47,7 @@ export function AuthLabeledInput({
   keyboardType,
   maxLength,
   rightElement,
+  autoCapitalize,
 }: {
   label: string;
   icon: InputIcon;
@@ -57,6 +58,7 @@ export function AuthLabeledInput({
   keyboardType?: 'default' | 'email-address' | 'phone-pad';
   maxLength?: number;
   rightElement?: React.ReactNode;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
   const colors = useColors();
 
@@ -74,7 +76,11 @@ export function AuthLabeledInput({
           secureTextEntry={secureTextEntry}
           keyboardType={keyboardType}
           maxLength={maxLength}
-          autoCapitalize={keyboardType === 'email-address' ? 'none' : 'words'}
+          // Emails and passwords must never be auto-capitalised.
+          autoCapitalize={
+            autoCapitalize ?? (keyboardType === 'email-address' || secureTextEntry ? 'none' : 'words')
+          }
+          autoCorrect={secureTextEntry || keyboardType === 'email-address' ? false : undefined}
         />
         {rightElement}
       </View>

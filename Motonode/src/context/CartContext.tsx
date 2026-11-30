@@ -54,13 +54,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { runWithMobileCheck } = useMobileVerificationGate();
 
+  // Reload when the account changes (logout clears the saved cart), so carts never carry over.
   useEffect(() => {
+    let cancelled = false;
     getJSON<CartItem[]>(StorageKeys.CART).then(data => {
-      if (data) {
-        setItems(data);
-      }
+      if (!cancelled) setItems(data ?? []);
     });
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
 
   const persist = useCallback((updated: CartItem[]) => {
     setItems(updated);

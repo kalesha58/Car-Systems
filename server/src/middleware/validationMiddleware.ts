@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { parseLoginIdentifier } from '../utils/loginIdentifier';
 import { ValidationError } from '../utils/errorHandler';
 
 /**
@@ -108,12 +109,12 @@ export const validateLogin = (
     const { email, password } = req.body;
 
     if (!email) {
-      return next(new ValidationError(' email is required'));
+      return next(new ValidationError('Email or phone number is required'));
     }
 
-
-    if (email && !isValidEmail(email)) {
-      return next(new ValidationError('Invalid email format'));
+    // The same field accepts an email or a 10-digit mobile number.
+    if (!parseLoginIdentifier(email)) {
+      return next(new ValidationError('Enter a valid email or 10-digit mobile number'));
     }
 
     if (!password || typeof password !== 'string') {

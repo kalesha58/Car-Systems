@@ -689,8 +689,11 @@ export function RegistrationScreen({ navigation, route }: Props) {
     lightHaptic();
     if (currentStep > 1) {
       setCurrentStep(currentStep - 1);
-    } else {
+    } else if (navigation.canGoBack()) {
       navigation.goBack();
+    } else {
+      // Opened by replacing the dealer-type screen, so there is nothing behind it: go back to it.
+      navigation.replace(DealerStackRoutes.DealerType);
     }
   };
 

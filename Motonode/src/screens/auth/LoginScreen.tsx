@@ -140,7 +140,9 @@ export function LoginScreen() {
         placeholder="Enter email or phone number"
         value={email}
         onChangeText={setEmail}
-        keyboardType="email-address"
+        // Email or mobile number — the default keyboard has both letters and digits.
+        keyboardType="default"
+        autoCapitalize="none"
       />
 
       <AuthLabeledInput
@@ -165,7 +167,8 @@ export function LoginScreen() {
         style={{ alignSelf: 'flex-end', marginBottom: 18, marginTop: -4 }}
         onPress={() =>
           navigation.navigate(AuthRoutes.ForgotPassword, {
-            email: email.trim().toLowerCase() || undefined,
+            // Password reset works by email, so only prefill when an email was typed.
+            email: email.includes('@') ? email.trim().toLowerCase() : undefined,
           })
         }
         hitSlop={8}

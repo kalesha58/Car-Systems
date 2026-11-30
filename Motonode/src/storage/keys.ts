@@ -21,6 +21,29 @@ export const StorageKeys = {
   PENDING_LOGIN_GREETING: '@motonode_pending_login_greeting',
   LAST_GREETING_SHOWN_AT: '@motonode_last_greeting_shown_at',
   SELECTED_DELIVERY_ADDRESS_ID: '@motonode_selected_delivery_address_id',
+  /** Which account the saved dealer details belong to. */
+  DEALER_OWNER_ID: '@motonode_dealer_owner_id',
 } as const;
+
+/**
+ * Data that belongs to one account. Cleared on logout so the next person on the same phone
+ * starts clean (e.g. a second dealer must not see the first dealer's registration details).
+ */
+export const USER_SCOPED_KEYS = [
+  StorageKeys.DEALER_TYPE,
+  StorageKeys.BUSINESS_PROFILE,
+  StorageKeys.REGISTRATION_COMPLETED,
+  StorageKeys.DEALER_OWNER_ID,
+  StorageKeys.DEALER_PRODUCTS,
+  StorageKeys.DEALER_VEHICLES,
+  StorageKeys.DEALER_SERVICES,
+  StorageKeys.DEALER_ORDERS,
+  StorageKeys.DRIVE_BOOKINGS,
+  StorageKeys.CUSTOMER_BOOKINGS,
+  StorageKeys.CART,
+  StorageKeys.WISHLIST,
+  StorageKeys.SELECTED_DELIVERY_ADDRESS_ID,
+  StorageKeys.PENDING_LOGIN_GREETING,
+];
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

@@ -21,6 +21,13 @@ import {
   resolveVehicleBrandModelNames,
 } from '../../utils/vehicleProductMapping';
 
+/** Selling price can't be more than the MRP (when an MRP is given). */
+const assertPriceWithinMrp = (price: number, mrp?: number | null): void => {
+  if (mrp !== undefined && mrp !== null && mrp > 0 && price > mrp) {
+    throw new AppError('Selling price should be less than or equal to the MRP', 400);
+  }
+};
+
 /**
  * Convert product document to dealer product interface
  */
@@ -184,6 +191,8 @@ export const createDealerProduct = async (
       throw new AppError('Price must be greater than 0', 400);
     }
 
+    assertPriceWithinMrp(data.price, data.originalPrice);
+
     // Validate and calculate discount fields
     let finalOriginalPrice = data.originalPrice;
     let finalDiscountPercentage = data.discountPercentage;
@@ -339,6 +348,9 @@ export const updateDealerProduct = async (
 
     // Handle discount fields
     const currentPrice = data.price !== undefined ? data.price : product.price;
+    if (data.price !== undefined || data.originalPrice !== undefined) {
+      assertPriceWithinMrp(currentPrice, data.originalPrice ?? product.originalPrice);
+    }
     
     if (data.discountPercentage !== undefined) {
       if (data.discountPercentage < 0 || data.discountPercentage > 100) {
