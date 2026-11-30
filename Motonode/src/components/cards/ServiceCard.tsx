@@ -59,10 +59,33 @@ export function ServiceCard({
         </View>
       )}
 
-      {service.homeService ? (
-        <View style={[styles.homeBadge, { backgroundColor: colors.card }]}>
-          <Feather name="home" size={10} color={colors.primary} />
-          <Text style={[styles.homeBadgeText, { color: colors.primary }]}>Home</Text>
+      <View
+        style={[
+          styles.homeBadge,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Feather
+          name={service.homeService ? 'home' : 'tool'}
+          size={10}
+          color={service.homeService ? colors.primary : colors.textSecondary}
+        />
+        <Text
+          style={[
+            styles.homeBadgeText,
+            { color: service.homeService ? colors.primary : colors.textSecondary },
+          ]}
+        >
+          {service.homeService ? 'Home Service' : 'At Center'}
+        </Text>
+      </View>
+
+      {service.servicePackage === 'premium' ? (
+        <View style={styles.premiumBadge}>
+          <Text style={styles.premiumBadgeText}>Premium</Text>
         </View>
       ) : null}
 
@@ -73,19 +96,31 @@ export function ServiceCard({
           isWeb && !isList && styles.infoWeb,
         ]}
       >
-        <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
-          {service.name}
-        </Text>
-        <Text style={[styles.dealer, { color: colors.textSecondary }]} numberOfLines={1}>
-          {dealerName || 'Service partner'}
-        </Text>
-
-        <View style={styles.meta}>
-          <View style={styles.metaItem}>
-            <Feather name="clock" size={11} color={colors.textTertiary} />
-            <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
-              {getServiceDurationLabel(service)}
+        <View>
+          <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
+            {service.name}
+          </Text>
+          <View style={styles.dealerRow}>
+            <Feather name="map-pin" size={10} color={colors.textTertiary} />
+            <Text style={[styles.dealer, { color: colors.textSecondary }]} numberOfLines={1}>
+              {dealerName || 'Verified Partner'}
             </Text>
+          </View>
+
+          <View style={styles.meta}>
+            <View style={[styles.metaChip, { backgroundColor: colors.surfaceSecondary }]}>
+              <Feather name="clock" size={10} color={colors.textSecondary} />
+              <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                {getServiceDurationLabel(service)}
+              </Text>
+            </View>
+            {service.category ? (
+              <View style={[styles.metaChip, { backgroundColor: colors.primarySubtle }]}>
+                <Text style={[styles.categoryChipText, { color: colors.primary }]} numberOfLines={1}>
+                  {service.category}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -149,47 +184,78 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
+    borderWidth: 1,
   },
   homeBadgeText: {
     fontSize: 10,
     fontFamily: 'Inter_600SemiBold',
   },
+  premiumBadge: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  premiumBadgeText: {
+    color: '#FBBF24',
+    fontSize: 10,
+    fontFamily: 'Inter_700Bold',
+  },
   info: {
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 12,
-    height: 118,
+    minHeight: 118,
+    flexGrow: 1,
     justifyContent: 'space-between',
   },
   infoWeb: {
-    height: undefined,
     minHeight: 96,
   },
   infoList: {
-    height: 122,
+    minHeight: 122,
   },
   name: {
     fontSize: 14,
     fontFamily: 'Inter_600SemiBold',
   },
+  dealerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3,
+  },
   dealer: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: 'Inter_400Regular',
-    marginTop: 2,
+    flex: 1,
   },
   meta: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 6,
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
   },
-  metaItem: {
+  metaChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
   },
   metaText: {
-    fontSize: 12,
-    fontFamily: 'Inter_400Regular',
+    fontSize: 10,
+    fontFamily: 'Inter_500Medium',
+  },
+  categoryChipText: {
+    fontSize: 10,
+    fontFamily: 'Inter_600SemiBold',
+    textTransform: 'capitalize',
   },
   footer: {
     flexDirection: 'row',

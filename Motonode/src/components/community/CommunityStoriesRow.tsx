@@ -12,15 +12,21 @@ import { ImageWithPlaceholder } from '@components/common/ImageWithPlaceholder';
 interface CommunityStoriesRowProps {
   stories: StoryFeedEntry[];
   loading?: boolean;
+  uploadingOwnStory?: boolean;
   ownAvatar?: string;
   ownLabel?: string;
+  onAddStoryPress?: () => void;
+  onStoryPress?: (entry: StoryFeedEntry) => void;
 }
 
 export function CommunityStoriesRow({
   stories,
   loading = false,
+  uploadingOwnStory = false,
   ownAvatar,
   ownLabel = 'Your story',
+  onAddStoryPress,
+  onStoryPress,
 }: CommunityStoriesRowProps) {
   const colors = useColors();
 
@@ -60,22 +66,56 @@ export function CommunityStoriesRow({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
         renderItem={({ item }) => {
-          const avatar = item.userAvatar ?? item.previewMediaUrl;
+          const avatar = item.isOwn
+            ? (item.previewMediaUrl ?? item.userAvatar)
+            : (item.userAvatar ?? item.previewMediaUrl);
           const label = item.isOwn ? ownLabel : (item.userName ?? 'User');
+          const hasOwnItems = item.isOwn && item.itemCount > 0;
+
+          const handlePress = () => {
+            lightHaptic();
+            if (item.isOwn) {
+              if (hasOwnItems && onStoryPress) {
+                onStoryPress(item);
+              } else {
+                onAddStoryPress?.();
+              }
+              return;
+            }
+            onStoryPress?.(item);
+          };
 
           return (
-            <Pressable style={styles.storyItem} onPress={() => lightHaptic()}>
+            <Pressable
+              style={styles.storyItem}
+              onPress={handlePress}
+              disabled={item.isOwn && uploadingOwnStory}
+            >
               {item.isOwn ? (
-                <View style={[styles.ownRing, { borderColor: colors.border }]}>
-                  <ImageWithPlaceholder uri={avatar} style={styles.avatar} icon="user" />
-                  <View
+                <View
+                  style={[
+                    styles.ownRing,
+                    { borderColor: hasOwnItems ? colors.primary : colors.border },
+                  ]}
+                >
+                  {uploadingOwnStory ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <ImageWithPlaceholder uri={avatar} style={styles.avatar} icon="user" />
+                  )}
+                  <Pressable
                     style={[
                       styles.addBadge,
                       { backgroundColor: colors.primary, borderColor: colors.card },
                     ]}
+                    onPress={() => {
+                      lightHaptic();
+                      onAddStoryPress?.();
+                    }}
+                    hitSlop={8}
                   >
                     <Feather name="plus" size={10} color={colors.primaryForeground} />
-                  </View>
+                  </Pressable>
                 </View>
               ) : (
                 <LinearGradient
@@ -105,6 +145,7 @@ export function CommunityStoriesRow({
 const styles = StyleSheet.create({
   container: {
     borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingTop: 12,
     paddingBottom: 10,
   },
   loadingWrap: {

@@ -15,6 +15,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from 'react-native-vector-icons/Feather';
 import { ChromeHeader } from '@components/common';
+import { BookingPickerSheet } from '@components/booking/pickers/BookingPickerSheet';
 
 import { LogoutModal } from '@components/modals/LogoutModal';
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
@@ -43,6 +44,7 @@ type CustomerStackParamList = {
   [CustomerStackRoutes.AiAssistant]: undefined;
   [CustomerStackRoutes.SavedAddresses]: undefined;
   [CustomerStackRoutes.Wishlist]: undefined;
+  [CustomerStackRoutes.MyOrders]: undefined;
   [CustomerStackRoutes.PaymentMethods]: undefined;
   [CustomerStackRoutes.PersonalInformation]: undefined;
   [CustomerStackRoutes.Settings]: undefined;
@@ -62,6 +64,7 @@ export function CustomerProfileScreen() {
   const isGuest = isGuestUser(user);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [reviewsSheetVisible, setReviewsSheetVisible] = useState(false);
   const [stats, setStats] = useState<ProfileStats | null>(null);
   const bottomPad = Platform.OS === 'web' ? 34 : insets.bottom;
 
@@ -232,7 +235,13 @@ export function CustomerProfileScreen() {
 
           {/* Inline stats block */}
           <View style={styles.statsRow}>
-            <View style={styles.statItem}>
+            <Pressable
+              style={({ pressed }) => [styles.statItem, pressed && styles.statPressed]}
+              onPress={() => {
+                lightHaptic();
+                navigation.navigate(CustomerStackRoutes.MyOrders);
+              }}
+            >
               <View style={[styles.statIconWrapper, { backgroundColor: colors.primarySubtle }]}>
                 <Feather name="shopping-bag" size={16} color={colors.link} />
               </View>
@@ -240,11 +249,17 @@ export function CustomerProfileScreen() {
                 {stats?.ordersCount ?? 0}
               </Text>
               <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Orders</Text>
-            </View>
+            </Pressable>
             
             <View style={[styles.verticalDivider, { backgroundColor: colors.border }]} />
 
-            <View style={styles.statItem}>
+            <Pressable
+              style={({ pressed }) => [styles.statItem, pressed && styles.statPressed]}
+              onPress={() => {
+                lightHaptic();
+                navigation.navigate(CustomerTabRoutes.Garage);
+              }}
+            >
               <View style={[styles.statIconWrapper, { backgroundColor: colors.muted }]}>
                 <Feather name="truck" size={16} color={colors.success} />
               </View>
@@ -252,11 +267,17 @@ export function CustomerProfileScreen() {
                 {stats?.vehiclesCount ?? 0}
               </Text>
               <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Vehicles</Text>
-            </View>
+            </Pressable>
 
             <View style={[styles.verticalDivider, { backgroundColor: colors.border }]} />
 
-            <View style={styles.statItem}>
+            <Pressable
+              style={({ pressed }) => [styles.statItem, pressed && styles.statPressed]}
+              onPress={() => {
+                lightHaptic();
+                setReviewsSheetVisible(true);
+              }}
+            >
               <View style={[styles.statIconWrapper, { backgroundColor: colors.muted }]}>
                 <Feather name="star" size={16} color={colors.starActive} />
               </View>
@@ -264,7 +285,7 @@ export function CustomerProfileScreen() {
                 {stats?.reviewsCount ?? 0}
               </Text>
               <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Reviews</Text>
-            </View>
+            </Pressable>
           </View>
           </>
           ) : (
@@ -352,6 +373,38 @@ export function CustomerProfileScreen() {
         onConfirm={handleLogoutConfirm}
         loading={loggingOut}
       />
+
+      <BookingPickerSheet
+        visible={reviewsSheetVisible}
+        title="My Reviews"
+        onClose={() => setReviewsSheetVisible(false)}
+      >
+        <View style={styles.reviewsSheetBody}>
+          <View style={[styles.reviewsStarCircle, { backgroundColor: colors.muted }]}>
+            <Feather name="star" size={28} color={colors.starActive} />
+          </View>
+          <Text style={[styles.reviewsCountTitle, { color: colors.textPrimary }]}>
+            {stats?.reviewsCount
+              ? `You have written ${stats.reviewsCount} product ${stats.reviewsCount === 1 ? 'review' : 'reviews'}`
+              : 'No reviews submitted yet'}
+          </Text>
+          <Text style={[styles.reviewsSub, { color: colors.textSecondary }]}>
+            You can write or edit reviews directly from any product page in the Marketplace.
+          </Text>
+          <Pressable
+            style={[styles.reviewsCtaBtn, { backgroundColor: colors.primary }]}
+            onPress={() => {
+              lightHaptic();
+              setReviewsSheetVisible(false);
+              navigation.navigate(CustomerTabRoutes.Marketplace);
+            }}
+          >
+            <Text style={[styles.reviewsCtaText, { color: colors.primaryForeground }]}>
+              Explore Marketplace
+            </Text>
+          </Pressable>
+        </View>
+      </BookingPickerSheet>
     </View>
   );
 }
@@ -423,6 +476,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     gap: 4,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statPressed: {
+    opacity: 0.65,
   },
   statIconWrapper: {
     width: 32,
@@ -465,4 +523,40 @@ const styles = StyleSheet.create({
   },
   guestSignUpText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
   version: { textAlign: 'center', fontSize: 11, fontFamily: 'Inter_400Regular', marginBottom: 8 },
+  reviewsSheetBody: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 10,
+  },
+  reviewsStarCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewsCountTitle: {
+    fontSize: 15,
+    fontFamily: 'Inter_700Bold',
+    textAlign: 'center',
+  },
+  reviewsSub: {
+    fontSize: 12,
+    fontFamily: 'Inter_400Regular',
+    textAlign: 'center',
+    lineHeight: 18,
+    paddingHorizontal: 8,
+  },
+  reviewsCtaBtn: {
+    marginTop: 6,
+    width: '100%',
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reviewsCtaText: {
+    fontSize: 14,
+    fontFamily: 'Inter_700Bold',
+  },
 });

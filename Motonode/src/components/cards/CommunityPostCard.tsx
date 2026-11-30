@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Dimensions,
   Image,
   Pressable,
@@ -12,12 +13,14 @@ import {
 } from 'react-native';
 import Feather from 'react-native-vector-icons/Feather';
 
+import { PostCommentsSheet } from '@components/community/PostCommentsSheet';
 import { ReportContentSheet } from '@components/moderation/ReportContentSheet';
 import { useAuth } from '@context/index';
 import { useToast } from '@context/ToastContext';
 import { useColors } from '@hooks/useColors';
 import { blockUser } from '@services/block.service';
 import { deletePost, likePost, unlikePost } from '@services/post.service';
+import { appendStoryFromPost } from '@services/story.service';
 import type { ReportTargetType } from '@services/report.service';
 import type { Post } from '../../types/post';
 import { formatRelativeTime } from '@utils/formatRelativeTime';
@@ -29,6 +32,8 @@ const FEED_WIDTH = Dimensions.get('window').width;
 
 interface CommunityPostCardProps {
   post: Post;
+  isSaved?: boolean;
+  onToggleSave?: (postId: string) => void;
   onPostUpdated?: (post: Post) => void;
   onUserBlocked?: (userId: string) => void;
   onPostHidden?: (postId: string) => void;
@@ -43,6 +48,8 @@ function formatCount(count: number) {
 
 export function CommunityPostCard({
   post,
+  isSaved,
+  onToggleSave,
   onPostUpdated,
   onUserBlocked,
   onPostHidden,
@@ -53,12 +60,62 @@ export function CommunityPostCard({
   const [liked, setLiked] = useState(Boolean(post.isLiked));
   const [likes, setLikes] = useState(post.likes);
   const [liking, setLiking] = useState(false);
+  const [localSaved, setLocalSaved] = useState(false);
+  const [commentsVisible, setCommentsVisible] = useState(false);
   const [reportTarget, setReportTarget] = useState<{
     targetType: ReportTargetType;
     targetId: string;
     title: string;
   } | null>(null);
+  const saved = isSaved ?? localSaved;
   const isOwnPost = Boolean(user?.id && user.id === post.userId);
+  const lastTapRef = useRef(0);
+  const heartScale = useRef(new Animated.Value(0)).current;
+  const heartOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    setLiked(Boolean(post.isLiked));
+    setLikes(post.likes);
+  }, [post.isLiked, post.likes]);
+
+  const triggerHeartBurst = () => {
+    heartScale.setValue(0.4);
+    heartOpacity.setValue(1);
+    Animated.sequence([
+      Animated.spring(heartScale, {
+        toValue: 1.15,
+        friction: 4,
+        tension: 140,
+        useNativeDriver: true,
+      }),
+      Animated.parallel([
+        Animated.timing(heartScale, {
+          toValue: 0.9,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.timing(heartOpacity, {
+          toValue: 0,
+          duration: 220,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  };
+
+  const handleImagePress = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      lastTapRef.current = 0;
+      lightHaptic();
+      triggerHeartBurst();
+      if (!liked && !liking) {
+        void handleLike();
+      }
+      return;
+    }
+    lastTapRef.current = now;
+  };
 
   const userName = post.userName ?? 'User';
   const avatar = post.userAvatar;
@@ -93,7 +150,21 @@ export function CommunityPostCard({
 
   const handleSave = () => {
     lightHaptic();
-    showToast('Save is coming soon', 'info');
+    if (!requireAccount(user, logout, 'save posts')) {
+      return;
+    }
+    if (onToggleSave) {
+      onToggleSave(post.id);
+      return;
+    }
+    const next = !localSaved;
+    setLocalSaved(next);
+    showToast(next ? 'Post saved!' : 'Removed from saved posts', next ? 'success' : 'info');
+  };
+
+  const handleOpenComments = () => {
+    lightHaptic();
+    setCommentsVisible(true);
   };
 
   const handleShare = async () => {
@@ -171,6 +242,23 @@ export function CommunityPostCard({
       { text: 'Share', onPress: () => void handleShare() },
     ];
     if (isOwnPost) {
+      if (image) {
+        options.push({
+          text: 'Add to Your Story',
+          onPress: () => {
+            void (async () => {
+              try {
+                await appendStoryFromPost(post.id, {
+                  caption: post.text?.trim() || undefined,
+                });
+                showToast('Added to your story!', 'success');
+              } catch {
+                showToast('Could not add to story', 'error');
+              }
+            })();
+          },
+        });
+      }
       options.push({ text: 'Delete post', style: 'destructive', onPress: confirmDeleteOwn });
     } else {
       options.push({
@@ -203,7 +291,21 @@ export function CommunityPostCard({
       </View>
 
       {image ? (
-        <Image source={{ uri: image }} style={styles.postImage} resizeMode="cover" />
+        <Pressable onPress={handleImagePress} style={styles.postImageWrap}>
+          <Image source={{ uri: image }} style={styles.postImage} resizeMode="cover" />
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.heartBurstOverlay,
+              {
+                opacity: heartOpacity,
+                transform: [{ scale: heartScale }],
+              },
+            ]}
+          >
+            <Feather name="heart" size={68} color="#E60012" />
+          </Animated.View>
+        </Pressable>
       ) : post.text ? (
         <View style={[styles.textOnlyBody, { backgroundColor: colors.muted }]}>
           <Text style={[styles.textOnlyContent, { color: colors.textPrimary }]}>{post.text}</Text>
@@ -223,15 +325,19 @@ export function CommunityPostCard({
               />
             )}
           </Pressable>
-          <Pressable style={styles.actionBtn} hitSlop={6}>
+          <Pressable style={styles.actionBtn} onPress={handleOpenComments} hitSlop={6}>
             <Feather name="message-circle" size={24} color={colors.textPrimary} />
           </Pressable>
-          <Pressable style={styles.actionBtn} hitSlop={6}>
+          <Pressable style={styles.actionBtn} onPress={() => void handleShare()} hitSlop={6}>
             <Feather name="send" size={22} color={colors.textPrimary} />
           </Pressable>
         </View>
         <Pressable style={styles.actionBtn} hitSlop={6} onPress={handleSave}>
-          <Feather name="bookmark" size={22} color={colors.textPrimary} />
+          <Feather
+            name="bookmark"
+            size={22}
+            color={saved ? colors.primary : colors.textPrimary}
+          />
         </Pressable>
       </View>
 
@@ -247,9 +353,9 @@ export function CommunityPostCard({
       ) : null}
 
       {commentCount > 0 && (
-        <Pressable style={styles.commentsLink}>
+        <Pressable style={styles.commentsLink} onPress={handleOpenComments}>
           <Text style={[styles.commentsText, { color: colors.textTertiary }]}>
-            View all {commentCount} comments
+            View all {commentCount} {commentCount === 1 ? 'comment' : 'comments'}
           </Text>
         </Pressable>
       )}
@@ -257,6 +363,13 @@ export function CommunityPostCard({
       {timeLabel ? (
         <Text style={[styles.time, { color: colors.textTertiary }]}>{timeLabel}</Text>
       ) : null}
+
+      <PostCommentsSheet
+        visible={commentsVisible}
+        post={post}
+        onClose={() => setCommentsVisible(false)}
+        onPostUpdated={onPostUpdated}
+      />
 
       <ReportContentSheet
         visible={reportTarget != null}
@@ -294,9 +407,25 @@ const styles = StyleSheet.create({
   userName: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
   location: { fontSize: 11, fontFamily: 'Inter_400Regular', marginTop: 1 },
   moreBtn: { padding: 4 },
+  postImageWrap: {
+    width: FEED_WIDTH,
+    height: FEED_WIDTH,
+    position: 'relative',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   postImage: {
     width: FEED_WIDTH,
     height: FEED_WIDTH,
+  },
+  heartBurstOverlay: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
   },
   textOnlyBody: {
     marginHorizontal: 12,

@@ -16,7 +16,26 @@ import type { IProductKindSpec } from '../../types/productSpec';
 
 export type MarketplaceFilterTab = 'products' | 'vehicles' | 'services';
 
+export type ProductSortOption =
+  | 'default'
+  | 'price-asc'
+  | 'price-desc'
+  | 'popular'
+  | 'rating'
+  | 'discount'
+  | 'newest';
+
+export type VehicleSortOption = 'default' | 'price-asc' | 'price-desc' | 'year-desc' | 'newest';
+
+export type ServiceSortOption =
+  | 'default'
+  | 'price-asc'
+  | 'price-desc'
+  | 'duration-asc'
+  | 'newest';
+
 export interface ProductFilters {
+  sortBy: ProductSortOption;
   /** Category names, matched against the product's category. */
   categories: string[];
   brands: string[];
@@ -32,6 +51,7 @@ export interface ProductFilters {
 }
 
 export interface VehicleFilters {
+  sortBy: VehicleSortOption;
   types: ('car' | 'bike')[];
   fuels: string[];
   transmissions: string[];
@@ -40,12 +60,14 @@ export interface VehicleFilters {
 }
 
 export interface ServiceFilters {
+  sortBy: ServiceSortOption;
   categories: string[];
   openNow: boolean;
   priceRange: 'all' | 'under1k' | '1k-3k' | '3k+';
 }
 
 export const DEFAULT_PRODUCT_FILTERS: ProductFilters = {
+  sortBy: 'default',
   categories: [],
   brands: [],
   priceRange: 'all',
@@ -57,6 +79,7 @@ export const DEFAULT_PRODUCT_FILTERS: ProductFilters = {
 };
 
 export const DEFAULT_VEHICLE_FILTERS: VehicleFilters = {
+  sortBy: 'default',
   types: [],
   fuels: [],
   transmissions: [],
@@ -65,10 +88,55 @@ export const DEFAULT_VEHICLE_FILTERS: VehicleFilters = {
 };
 
 export const DEFAULT_SERVICE_FILTERS: ServiceFilters = {
+  sortBy: 'default',
   categories: [],
   openNow: false,
   priceRange: 'all',
 };
+
+const PRODUCT_SORT_OPTIONS: readonly { id: ProductSortOption; label: string }[] = [
+  { id: 'default', label: 'Default' },
+  { id: 'price-asc', label: 'Price: Low to High' },
+  { id: 'price-desc', label: 'Price: High to Low' },
+  { id: 'popular', label: 'Most Popular' },
+  { id: 'rating', label: 'Top Rated' },
+  { id: 'discount', label: 'Highest Discount' },
+  { id: 'newest', label: 'Newest' },
+];
+
+const VEHICLE_SORT_OPTIONS: readonly { id: VehicleSortOption; label: string }[] = [
+  { id: 'default', label: 'Default' },
+  { id: 'price-asc', label: 'Price: Low to High' },
+  { id: 'price-desc', label: 'Price: High to Low' },
+  { id: 'year-desc', label: 'Year: Newest First' },
+  { id: 'newest', label: 'Newest Added' },
+];
+
+const SERVICE_SORT_OPTIONS: readonly { id: ServiceSortOption; label: string }[] = [
+  { id: 'default', label: 'Default' },
+  { id: 'price-asc', label: 'Price: Low to High' },
+  { id: 'price-desc', label: 'Price: High to Low' },
+  { id: 'duration-asc', label: 'Duration: Shortest First' },
+  { id: 'newest', label: 'Newest' },
+];
+
+export function getActiveSortLabel(
+  tab: MarketplaceFilterTab,
+  productFilters: ProductFilters,
+  vehicleFilters: VehicleFilters,
+  serviceFilters: ServiceFilters,
+): string | null {
+  if (tab === 'products') {
+    if (productFilters.sortBy === 'default') return null;
+    return PRODUCT_SORT_OPTIONS.find((o) => o.id === productFilters.sortBy)?.label ?? null;
+  }
+  if (tab === 'vehicles') {
+    if (vehicleFilters.sortBy === 'default') return null;
+    return VEHICLE_SORT_OPTIONS.find((o) => o.id === vehicleFilters.sortBy)?.label ?? null;
+  }
+  if (serviceFilters.sortBy === 'default') return null;
+  return SERVICE_SORT_OPTIONS.find((o) => o.id === serviceFilters.sortBy)?.label ?? null;
+}
 
 const VEHICLE_BRANDS = ['KTM', 'Royal Enfield', 'Tata', 'Hyundai'];
 const SERVICE_CATEGORIES = [
@@ -173,6 +241,7 @@ export function countActiveFilters(
 ) {
   if (tab === 'products') {
     let count = 0;
+    if (productFilters.sortBy !== 'default') count += 1;
     if (productFilters.categories.length) count += 1;
     if (productFilters.brands.length) count += 1;
     if (productFilters.priceRange !== 'all') count += 1;
@@ -185,6 +254,7 @@ export function countActiveFilters(
   }
   if (tab === 'vehicles') {
     let count = 0;
+    if (vehicleFilters.sortBy !== 'default') count += 1;
     if (vehicleFilters.types.length) count += 1;
     if (vehicleFilters.fuels.length) count += 1;
     if (vehicleFilters.transmissions.length) count += 1;
@@ -193,6 +263,7 @@ export function countActiveFilters(
     return count;
   }
   let count = 0;
+  if (serviceFilters.sortBy !== 'default') count += 1;
   if (serviceFilters.categories.length) count += 1;
   if (serviceFilters.openNow) count += 1;
   if (serviceFilters.priceRange !== 'all') count += 1;
@@ -224,7 +295,11 @@ export function MarketplaceFilterSheet({
   }, [visible, productFilters, vehicleFilters, serviceFilters]);
 
   const title =
-    tab === 'products' ? 'Filter Products' : tab === 'vehicles' ? 'Filter Vehicles' : 'Filter Services';
+    tab === 'products'
+      ? 'Filter & Sort Products'
+      : tab === 'vehicles'
+        ? 'Filter & Sort Vehicles'
+        : 'Filter & Sort Services';
 
   const toggleList = <T extends string>(list: T[], value: T) =>
     list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
@@ -326,6 +401,19 @@ export function MarketplaceFilterSheet({
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>
         {tab === 'products' && (
           <>
+            <Section title="Sort By">
+              {PRODUCT_SORT_OPTIONS.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={draftProducts.sortBy === opt.id}
+                  onPress={() =>
+                    setDraftProducts((prev) => ({ ...prev, sortBy: opt.id }))
+                  }
+                />
+              ))}
+            </Section>
+
             <Section title="Category">
               {categoryNames.length === 0 ? (
                 <Text style={{ color: colors.textSecondary }}>No categories yet</Text>
@@ -454,6 +542,19 @@ export function MarketplaceFilterSheet({
 
             {tab === 'vehicles' && (
               <>
+                <Section title="Sort By">
+                  {VEHICLE_SORT_OPTIONS.map((opt) => (
+                    <Chip
+                      key={opt.id}
+                      label={opt.label}
+                      selected={draftVehicles.sortBy === opt.id}
+                      onPress={() =>
+                        setDraftVehicles((prev) => ({ ...prev, sortBy: opt.id }))
+                      }
+                    />
+                  ))}
+                </Section>
+
                 <Section title="Vehicle Type">
                   {[
                     { id: 'car', label: 'Car' },
@@ -546,6 +647,19 @@ export function MarketplaceFilterSheet({
 
             {tab === 'services' && (
               <>
+                <Section title="Sort By">
+                  {SERVICE_SORT_OPTIONS.map((opt) => (
+                    <Chip
+                      key={opt.id}
+                      label={opt.label}
+                      selected={draftServices.sortBy === opt.id}
+                      onPress={() =>
+                        setDraftServices((prev) => ({ ...prev, sortBy: opt.id }))
+                      }
+                    />
+                  ))}
+                </Section>
+
                 <Section title="Service Type">
                   {SERVICE_CATEGORIES.map((cat) => (
                     <Chip

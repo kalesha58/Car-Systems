@@ -40,6 +40,7 @@ export const CustomerStackRoutes = {
   BookingDetail: 'BookingDetail',
   CreateCommunityPost: 'CreateCommunityPost',
   AddVehicle: 'AddVehicle',
+  EditVehicle: 'EditVehicle',
   GarageVehicleDetail: 'GarageVehicleDetail',
   ChatList: 'ChatList',
   Chat: 'Chat',

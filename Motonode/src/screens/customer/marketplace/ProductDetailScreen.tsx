@@ -297,6 +297,12 @@ export function ProductDetailScreen({ route, navigation }: ProductDetailScreenPr
               }
               lightHaptic();
               toggleWishlist(productId);
+              showToast(
+                wishlisted
+                  ? `${product?.name ?? 'Item'} removed from wishlist`
+                  : `${product?.name ?? 'Item'} added to wishlist!`,
+                wishlisted ? 'info' : 'success',
+              );
             }}
           >
             <Feather name="heart" size={20} color={wishlisted ? colors.destructive : colors.headerForeground} />

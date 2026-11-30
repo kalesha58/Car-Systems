@@ -17,6 +17,7 @@ import Feather from 'react-native-vector-icons/Feather';
 
 import { BottomSheet } from '@components/bottomSheet';
 import { DealerStackRoutes } from '@constants/routes';
+import { useDealerOnboardingStatus } from '@hooks/useDealerOnboardingStatus';
 import { ChromeHeader } from '@components/common';
 import { GarageBookingsListSkeleton, GarageOrdersListSkeleton } from '@components/loaders';
 import { OrderItemThumbnail } from '@components/orders/OrderItemThumbnail';
@@ -109,6 +110,7 @@ export function DealerOrdersScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<DealerStackParamList>>();
+  const { status: regStatus, canAccessDealerApis } = useDealerOnboardingStatus();
   const [orders, setOrders] = useState<IOrderData[]>([]);
   const [serviceBookings, setServiceBookings] = useState<IServiceBooking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -125,6 +127,11 @@ export function DealerOrdersScreen() {
   const orderItemImages = useOrderItemImages(orders);
 
   const fetchOrders = useCallback(async (isRefresh = false) => {
+    if (!canAccessDealerApis) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
@@ -136,9 +143,14 @@ export function DealerOrdersScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [canAccessDealerApis]);
 
   const fetchServiceBookings = useCallback(async (isRefresh = false) => {
+    if (!canAccessDealerApis) {
+      setServicesLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       if (isRefresh) setRefreshing(true);
       else setServicesLoading(true);
@@ -150,7 +162,7 @@ export function DealerOrdersScreen() {
       setServicesLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [canAccessDealerApis]);
 
   useFocusEffect(
     useCallback(() => {
@@ -433,7 +445,7 @@ export function DealerOrdersScreen() {
                   );
                 })}
 
-            {orderView === 'products' ? (
+            {canAccessDealerApis && orderView === 'products' ? (
               <Pressable
                 style={[
                   styles.sliderIconBtn,
@@ -452,6 +464,22 @@ export function DealerOrdersScreen() {
         </View>
       </ChromeHeader>
 
+      {/* Registration Pending Banner */}
+      {!canAccessDealerApis && (
+        <View style={[styles.pendingBanner, { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
+          <View style={[styles.pendingIconBox, { backgroundColor: '#FEF3C7' }]}>
+            <Feather name="clock" size={22} color="#D97706" />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.pendingTitle, { color: '#92400E' }]}>Registration Pending</Text>
+            <Text style={[styles.pendingSubtitle, { color: '#B45309' }]}>
+              {regStatus === 'pending'
+                ? 'Your business registration is under admin review. Orders will unlock once approved.'
+                : 'Complete your business registration to manage orders.'}
+            </Text>
+          </View>
+        </View>
+      )}
       {orderView === 'products' ? (
       <FlatList
         data={filtered}
@@ -812,6 +840,24 @@ export function DealerOrdersScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  pendingBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    margin: 16,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  pendingIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingTitle: { fontSize: 14, fontFamily: 'Inter_700Bold' },
+  pendingSubtitle: { fontSize: 12, fontFamily: 'Inter_400Regular', lineHeight: 18 },
   header: {
     paddingHorizontal: 16,
     paddingBottom: 4,

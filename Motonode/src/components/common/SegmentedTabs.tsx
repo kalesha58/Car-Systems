@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useColors } from '@hooks/useColors';
 
@@ -25,11 +25,7 @@ export function SegmentedTabs({ tabs, activeTab, onTabChange, counts }: Segmente
         { backgroundColor: colors.muted, borderColor: colors.border },
       ]}
     >
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
-      >
+      <View style={styles.row}>
         {tabs.map((tab, i) => {
           const isActive = activeTab === i;
           const count = counts[tab.key] ?? 0;
@@ -37,7 +33,7 @@ export function SegmentedTabs({ tabs, activeTab, onTabChange, counts }: Segmente
           return (
             <Pressable
               key={tab.key}
-              style={[styles.tab, isActive && { backgroundColor: colors.card }]}
+              style={[styles.tab, isActive && { backgroundColor: colors.primary }]}
               onPress={() => onTabChange(i)}
             >
               <View style={styles.tabContent}>
@@ -45,26 +41,26 @@ export function SegmentedTabs({ tabs, activeTab, onTabChange, counts }: Segmente
                   style={[
                     styles.tabText,
                     isActive
-                      ? { color: colors.textPrimary, fontFamily: 'Inter_700Bold' }
+                      ? { color: colors.white, fontFamily: 'Inter_700Bold' }
                       : { color: colors.textSecondary, fontFamily: 'Inter_500Medium' },
                   ]}
                   numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
                 >
                   {tab.label}
                 </Text>
                 <View
                   style={[
                     styles.badge,
-                    isActive
-                      ? { backgroundColor: colors.background }
-                      : { backgroundColor: colors.border },
+                    isActive ? styles.badgeActive : { backgroundColor: colors.border },
                   ]}
                 >
                   <Text
                     style={[
                       styles.badgeText,
                       isActive
-                        ? { color: colors.textPrimary }
+                        ? { color: colors.white }
                         : { color: colors.textSecondary },
                     ]}
                   >
@@ -72,13 +68,10 @@ export function SegmentedTabs({ tabs, activeTab, onTabChange, counts }: Segmente
                   </Text>
                 </View>
               </View>
-              {isActive && (
-                <View style={[styles.indicator, { backgroundColor: colors.textPrimary }]} />
-              )}
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -91,11 +84,12 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    flexGrow: 1,
+    alignItems: 'center',
+    gap: 2,
   },
   tab: {
-    flex: 1,
-    minWidth: 88,
+    flexGrow: 1,
+    flexShrink: 1,
     borderRadius: 8,
     overflow: 'hidden',
   },
@@ -103,29 +97,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    paddingTop: 10,
-    paddingBottom: 8,
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 9,
   },
   tabText: {
-    fontSize: 13,
+    fontSize: 12,
+    flexShrink: 1,
   },
   badge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 10,
-    minWidth: 22,
+    minWidth: 18,
     alignItems: 'center',
   },
-  badgeText: {
-    fontSize: 11,
-    fontFamily: 'Inter_600SemiBold',
+  badgeActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
   },
-  indicator: {
-    height: 2,
-    borderRadius: 1,
-    marginHorizontal: 8,
-    marginBottom: 4,
+  badgeText: {
+    fontSize: 10,
+    fontFamily: 'Inter_600SemiBold',
   },
 });

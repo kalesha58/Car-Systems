@@ -18,10 +18,17 @@ import { lightHaptic } from '@utils/haptics';
 
 interface UsePhotoPickerOptions {
   selectionLimit?: number;
-  onPicked: (uri: string) => void | Promise<void>;
+  mediaType?: 'photo' | 'mixed';
+  onPicked?: (uri: string) => void | Promise<void>;
+  onPickedAsset?: (asset: { uri: string; type?: string }) => void | Promise<void>;
 }
 
-export function usePhotoPicker({ selectionLimit = 1, onPicked }: UsePhotoPickerOptions) {
+export function usePhotoPicker({
+  selectionLimit = 1,
+  mediaType = 'photo',
+  onPicked,
+  onPickedAsset,
+}: UsePhotoPickerOptions) {
   const [pickerVisible, setPickerVisible] = useState(false);
   const [permissionVisible, setPermissionVisible] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
@@ -36,11 +43,13 @@ export function usePhotoPicker({ selectionLimit = 1, onPicked }: UsePhotoPickerO
   const openNativePicker = useCallback(
     (source: PhotoSource) => {
       const options = {
-        mediaType: 'photo' as const,
+        mediaType,
         selectionLimit,
         quality: 0.8 as const,
         maxWidth: 1600,
         maxHeight: 1600,
+        videoQuality: 'medium' as const,
+        durationLimit: 30,
         includeBase64: false,
       };
 
@@ -50,14 +59,26 @@ export function usePhotoPicker({ selectionLimit = 1, onPicked }: UsePhotoPickerO
             setPendingSource(null);
             setPermissionDenied(true);
             setPermissionVisible(true);
+          } else if (response.errorCode === 'camera_unavailable') {
+            Alert.alert(
+              'Camera Unavailable',
+              'Camera is not available on this device. Please choose from Gallery instead.',
+            );
           }
           return;
         }
 
-        const pickedUri = response.assets?.[0]?.uri;
+        const asset = response.assets?.[0];
+        const pickedUri = asset?.uri;
         if (!pickedUri) return;
 
-        void Promise.resolve(onPicked(pickedUri)).catch((err: unknown) => {
+        const callbackPromise = onPickedAsset
+          ? Promise.resolve(onPickedAsset({ uri: pickedUri, type: asset.type }))
+          : onPicked
+            ? Promise.resolve(onPicked(pickedUri))
+            : Promise.resolve();
+
+        void callbackPromise.catch((err: unknown) => {
           const message = err instanceof Error ? err.message : 'Failed to process photo.';
           Alert.alert('Upload Failed', message);
         });
@@ -69,7 +90,7 @@ export function usePhotoPicker({ selectionLimit = 1, onPicked }: UsePhotoPickerO
         launchImageLibrary(options, handleResponse);
       }
     },
-    [onPicked, selectionLimit],
+    [mediaType, onPicked, onPickedAsset, selectionLimit],
   );
 
   const beginPhotoPick = useCallback(

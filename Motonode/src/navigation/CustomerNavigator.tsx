@@ -22,6 +22,7 @@ import { ServiceBookingVehicleScreen } from '@screens/customer/marketplace/booki
 import { BookingDetailScreen } from '@screens/customer/bookings/BookingDetailScreen';
 import { CreateCommunityPostScreen } from '@screens/customer/community/CreateCommunityPostScreen';
 import { AddVehicleScreen } from '@screens/customer/garage/AddVehicleScreen';
+import { EditVehicleScreen } from '@screens/customer/garage/EditVehicleScreen';
 import { GarageVehicleDetailScreen } from '@screens/customer/garage/GarageVehicleDetailScreen';
 import { NotificationsScreen } from '@screens/shared/NotificationsScreen';
 import { SearchScreen } from '@screens/shared/SearchScreen';
@@ -60,6 +61,7 @@ import { OtpLoadingScreen } from '@screens/customer/verification/OtpLoadingScree
 import { OtpSuccessScreen } from '@screens/customer/verification/OtpSuccessScreen';
 import { CustomerTabsNavigator } from './CustomerTabsNavigator';
 import type { IAddress } from '@app-types/address';
+import type { UserVehicle } from '../types/userVehicle';
 import type { AppliedCoupon } from '@utils/cartPricing';
 
 export type CustomerStackParamList = {
@@ -93,6 +95,7 @@ export type CustomerStackParamList = {
   [CustomerStackRoutes.BookingDetail]: { bookingId: string };
   [CustomerStackRoutes.CreateCommunityPost]: undefined;
   [CustomerStackRoutes.AddVehicle]: undefined;
+  [CustomerStackRoutes.EditVehicle]: { vehicle: UserVehicle };
   [CustomerStackRoutes.GarageVehicleDetail]: {
     vehicleId: string;
     focusSection?: 'documents';
@@ -187,6 +190,10 @@ export function CustomerNavigator() {
       <Stack.Screen
         name={CustomerStackRoutes.AddVehicle}
         component={AddVehicleScreen}
+      />
+      <Stack.Screen
+        name={CustomerStackRoutes.EditVehicle}
+        component={EditVehicleScreen}
       />
       <Stack.Screen
         name={CustomerStackRoutes.GarageVehicleDetail}

@@ -141,6 +141,7 @@ export function WishlistScreen() {
             <ProductCard
               product={item}
               variant="grid"
+              showAddToCart
               style={styles.gridItem}
               onPress={() => {
                 lightHaptic();

@@ -56,7 +56,6 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewingDocUrl, setViewingDocUrl] = useState<string | null>(null);
-  const [optionsModalVisible, setOptionsModalVisible] = useState(false);
   const [isPrimary, setIsPrimary] = useState(false);
 
   const loadServices = useCallback(async (currentVehicle?: UserVehicle | null) => {
@@ -164,14 +163,10 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
     );
   };
 
-  const handleMoreOptions = () => {
-    lightHaptic();
-    setOptionsModalVisible(true);
-  };
-
   const handleEditDetails = () => {
+    if (!vehicle) return;
     lightHaptic();
-    Alert.alert('Edit Details', 'Vehicle details editing flow is coming soon.');
+    navigation.navigate(CustomerStackRoutes.EditVehicle, { vehicle });
   };
 
   const handleAddReminder = () => {
@@ -386,73 +381,6 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
         </View>
       </Modal>
 
-      {/* Custom Bottom Options Modal */}
-      <Modal
-        visible={optionsModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setOptionsModalVisible(false)}
-      >
-        <Pressable 
-          style={styles.optionsBackdrop} 
-          onPress={() => setOptionsModalVisible(false)}
-        >
-          <View style={[styles.optionsContent, { backgroundColor: colors.card }]}>
-            <View style={styles.optionsHeader}>
-              <Text style={[styles.optionsTitle, { color: colors.textPrimary }]}>Vehicle Options</Text>
-              <Text style={[styles.optionsSubtitle, { color: colors.textSecondary }]}>
-                Manage documents and options for this vehicle
-              </Text>
-            </View>
-
-            <View style={styles.optionsList}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.optionRow,
-                  { borderColor: colors.border },
-                  pressed && { backgroundColor: colors.primarySubtle }
-                ]}
-                onPress={() => {
-                  setOptionsModalVisible(false);
-                  scrollRef.current?.scrollTo({ y: documentsY.current, animated: true });
-                }}
-              >
-                <View style={[styles.optionIconBox, { backgroundColor: colors.primarySubtle }]}>
-                  <Feather name="file-text" size={18} color={colors.primary} />
-                </View>
-                <Text style={[styles.optionText, { color: colors.textPrimary }]}>View Documents</Text>
-              </Pressable>
-
-              <Pressable
-                style={({ pressed }) => [
-                  styles.optionRow,
-                  { borderColor: colors.border },
-                  pressed && { backgroundColor: colors.destructive + '22' }
-                ]}
-                onPress={() => {
-                  setOptionsModalVisible(false);
-                  setTimeout(() => {
-                    handleDeleteVehicle();
-                  }, 300);
-                }}
-              >
-                <View style={[styles.optionIconBox, { backgroundColor: colors.destructive + '22' }]}>
-                  <Feather name="trash-2" size={18} color={colors.destructive} />
-                </View>
-                <Text style={[styles.optionText, { color: colors.destructive }]}>Delete Vehicle</Text>
-              </Pressable>
-            </View>
-
-            <Pressable
-              style={[styles.optionsCancelBtn, { borderColor: colors.border }]}
-              onPress={() => setOptionsModalVisible(false)}
-            >
-              <Text style={[styles.optionsCancelText, { color: colors.textPrimary }]}>Cancel</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
-
       <ChromeHeader contentPad={8}>
         <View style={styles.headerRow}>
           <Pressable style={styles.headerBtn} onPress={() => { lightHaptic(); navigation.goBack(); }} hitSlop={8}>
@@ -461,8 +389,13 @@ export function GarageVehicleDetailScreen({ route, navigation }: Props) {
           <Text style={[styles.headerTitle, { color: colors.headerForeground }]}>
             Vehicle Details
           </Text>
-          <Pressable style={styles.headerBtn} onPress={handleMoreOptions} hitSlop={8}>
-            <Feather name="more-vertical" size={22} color={colors.headerForeground} />
+          <Pressable
+            style={styles.headerBtn}
+            onPress={handleDeleteVehicle}
+            hitSlop={8}
+            accessibilityLabel="Delete Vehicle"
+          >
+            <Feather name="trash-2" size={20} color={colors.destructive} />
           </Pressable>
         </View>
       </ChromeHeader>
@@ -1184,69 +1117,5 @@ const styles = StyleSheet.create({
   docModalImage: {
     width: '100%',
     height: '80%',
-  },
-  optionsBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
-    justifyContent: 'flex-end',
-  },
-  optionsContent: {
-    width: '100%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: Platform.OS === 'ios' ? 36 : 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  optionsHeader: {
-    marginBottom: 20,
-  },
-  optionsTitle: {
-    fontSize: 16,
-    fontFamily: 'Inter_700Bold',
-    marginBottom: 4,
-  },
-  optionsSubtitle: {
-    fontSize: 12,
-    fontFamily: 'Inter_500Medium',
-  },
-  optionsList: {
-    gap: 12,
-  },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    gap: 12,
-  },
-  optionIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionText: {
-    fontSize: 14,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  optionsCancelBtn: {
-    marginTop: 16,
-    height: 48,
-    borderWidth: 1,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  optionsCancelText: {
-    fontSize: 14,
-    fontFamily: 'Inter_700Bold',
   },
 });

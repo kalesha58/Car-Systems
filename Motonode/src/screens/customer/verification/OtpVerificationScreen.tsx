@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -38,8 +39,18 @@ type Props = NativeStackScreenProps<
   typeof CustomerStackRoutes.OtpVerification
 >;
 
-function formatPhone(phone: string): string {
+type VerificationStep = 'phone' | 'otp';
+
+function normalizePhoneDigits(phone: string): string {
   const digits = phone.replace(/[^0-9]/g, '');
+  if (digits.length > 10 && digits.startsWith('91')) {
+    return digits.slice(-10);
+  }
+  return digits.slice(0, 10);
+}
+
+function formatPhone(phone: string): string {
+  const digits = normalizePhoneDigits(phone);
   if (digits.length === 10) {
     return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
   }
@@ -60,7 +71,11 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
   const { cancelMobileVerification } = useMobileVerificationGate();
   const { showToast } = useToast();
 
-  const phone = route.params?.phone || user?.phone || '';
+  const initialDigits = normalizePhoneDigits(route.params?.phone || user?.phone || '');
+  const [step, setStep] = useState<VerificationStep>('phone');
+  const [phoneInput, setPhoneInput] = useState(initialDigits);
+  const [activePhone, setActivePhone] = useState(initialDigits);
+
   const [otp, setOtp] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,12 +88,14 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
     otpLength: OTP_LENGTH,
   });
 
+  const cleanPhoneInput = normalizePhoneDigits(phoneInput);
+  const isPhoneValid = cleanPhoneInput.length === 10;
   const locked = failedAttempts >= OTP_MAX_VERIFY_ATTEMPTS;
-  const codeExpired = expirySeconds <= 0;
-  const canVerify = otp.length === otpMeta.otpLength && !locked && !codeExpired;
+  const codeExpired = step === 'otp' && expirySeconds <= 0;
+  const canVerify = step === 'otp' && otp.length === otpMeta.otpLength && !locked && !codeExpired;
 
   useEffect(() => {
-    if (resendSeconds <= 0 && expirySeconds <= 0) {
+    if (step !== 'otp' || (resendSeconds <= 0 && expirySeconds <= 0)) {
       return;
     }
     const timer = setInterval(() => {
@@ -86,17 +103,24 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
       setExpirySeconds(s => (s > 0 ? s - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
-  }, [resendSeconds, expirySeconds]);
+  }, [step, resendSeconds, expirySeconds]);
 
-  const requestOtp = useCallback(async () => {
-    if (!phone) {
-      showToast('No phone number on file', 'error');
+  const handleSendOtp = async () => {
+    if (sending) return;
+    if (!isPhoneValid) {
+      setError('Please enter a valid 10-digit mobile number.');
       return;
     }
+
+    lightHaptic();
     setSending(true);
     setError(null);
+    setOtp('');
+    setFailedAttempts(0);
+
     try {
-      const result = await sendOtp(phone);
+      const result = await sendOtp(cleanPhoneInput);
+      setActivePhone(cleanPhoneInput);
       setOtpMeta({
         resendAfterSeconds: result.resendAfterSeconds,
         otpExpiresInSeconds: result.otpExpiresInSeconds,
@@ -104,6 +128,7 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
       });
       setResendSeconds(result.resendAfterSeconds);
       setExpirySeconds(result.otpExpiresInSeconds);
+      setStep('otp');
       showToast('OTP sent successfully', 'success');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to send OTP';
@@ -112,11 +137,7 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
     } finally {
       setSending(false);
     }
-  }, [phone, showToast]);
-
-  useEffect(() => {
-    void requestOtp();
-  }, [requestOtp]);
+  };
 
   const handleVerify = useCallback(async () => {
     if (!canVerify) {
@@ -124,8 +145,8 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
     }
 
     lightHaptic();
-    navigation.navigate(CustomerStackRoutes.OtpLoading, { phone, otp });
-  }, [canVerify, navigation, phone, otp]);
+    navigation.navigate(CustomerStackRoutes.OtpLoading, { phone: activePhone, otp });
+  }, [canVerify, navigation, activePhone, otp]);
 
   useEffect(() => {
     if (otp.length === otpMeta.otpLength && canVerify) {
@@ -143,7 +164,7 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
     setOtp('');
     setFailedAttempts(0);
     try {
-      const result = await resendOtp(phone);
+      const result = await resendOtp(activePhone);
       setResendSeconds(result.resendAfterSeconds);
       setExpirySeconds(result.otpExpiresInSeconds);
       showToast('OTP resent', 'success');
@@ -156,7 +177,19 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
     }
   };
 
+  const handleChangePhone = () => {
+    lightHaptic();
+    setError(null);
+    setOtp('');
+    setFailedAttempts(0);
+    setStep('phone');
+  };
+
   const handleBack = () => {
+    if (step === 'otp') {
+      handleChangePhone();
+      return;
+    }
     cancelMobileVerification();
     navigation.goBack();
   };
@@ -164,13 +197,13 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
   if (codeExpired && !locked) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <ChromeHeader>
+        <ChromeHeader contentPad={8} style={styles.headerChrome}>
           <View style={styles.headerRow}>
-            <Pressable onPress={handleBack} hitSlop={12}>
-              <Feather name="arrow-left" size={22} color={colors.textPrimary} />
+            <Pressable style={styles.headerBtn} onPress={handleBack} hitSlop={8}>
+              <Feather name="arrow-left" size={22} color={colors.headerForeground} />
             </Pressable>
-            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>OTP Expired</Text>
-            <View style={{ width: 22 }} />
+            <Text style={[styles.headerTitle, { color: colors.headerForeground }]}>OTP Expired</Text>
+            <View style={styles.headerBtn} />
           </View>
         </ChromeHeader>
         <View style={styles.expiredWrap}>
@@ -182,6 +215,12 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
             This OTP has expired. Please request a new OTP.
           </Text>
           <PrimaryButton label="Resend OTP" onPress={handleResend} style={styles.fullBtn} />
+          <Pressable onPress={handleChangePhone} style={styles.editRow}>
+            <Feather name="edit-2" size={14} color={colors.textSecondary} />
+            <Text style={[styles.editText, { color: colors.textSecondary }]}>
+              Change mobile number
+            </Text>
+          </Pressable>
         </View>
       </View>
     );
@@ -189,88 +228,163 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ChromeHeader>
+      <ChromeHeader contentPad={8} style={styles.headerChrome}>
         <View style={styles.headerRow}>
-          <Pressable onPress={handleBack} hitSlop={12}>
-            <Feather name="arrow-left" size={22} color={colors.textPrimary} />
+          <Pressable style={styles.headerBtn} onPress={handleBack} hitSlop={8}>
+            <Feather name="arrow-left" size={22} color={colors.headerForeground} />
           </Pressable>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Verify Mobile</Text>
-          <View style={{ width: 22 }} />
+          <Text style={[styles.headerTitle, { color: colors.headerForeground }]}>
+            Verify Mobile
+          </Text>
+          <View style={styles.headerBtn} />
         </View>
       </ChromeHeader>
 
       <KeyboardAvoidingView
-        style={styles.flex}
+        style={[styles.flex, styles.overflowHidden]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={[styles.illustration, { backgroundColor: '#E6001218' }]}>
-            <Feather name="smartphone" size={48} color="#E60012" />
-          </View>
+        {step === 'phone' ? (
+          <>
+            <ScrollView
+              contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={[styles.illustration, { backgroundColor: '#E6001218' }]}>
+                <Feather name="smartphone" size={48} color="#E60012" />
+              </View>
 
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Enter OTP</Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            We have sent a 6-digit OTP to {formatPhone(phone)}
-          </Text>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>
+                Enter Mobile Number
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                Enter your 10-digit mobile number to receive a 6-digit verification OTP.
+              </Text>
 
-          <OtpInput
-            value={otp}
-            onChange={setOtp}
-            disabled={locked || sending}
-            hasError={Boolean(error)}
-            length={otpMeta.otpLength}
-          />
-
-          {error ? (
-            <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
-          ) : null}
-
-          {locked ? (
-            <Text style={[styles.errorText, { color: colors.destructive }]}>
-              Too many invalid attempts. Please request a new OTP.
-            </Text>
-          ) : null}
-
-          <Pressable
-            onPress={handleResend}
-            disabled={resendSeconds > 0 || sending}
-            style={styles.resendRow}
-          >
-            {sending ? (
-              <ActivityIndicator size="small" color="#E60012" />
-            ) : (
-              <Text
+              <View
                 style={[
-                  styles.resendText,
+                  styles.phoneInputBox,
                   {
-                    color: resendSeconds > 0 ? colors.textTertiary : '#E60012',
+                    backgroundColor: colors.card,
+                    borderColor: error ? colors.destructive : colors.border,
                   },
                 ]}
               >
-                Resend OTP{resendSeconds > 0 ? ` (${formatTimer(resendSeconds)})` : ''}
+                <View style={[styles.countryPrefix, { borderRightColor: colors.border }]}>
+                  <Text style={styles.flagText}>🇮🇳</Text>
+                  <Text style={[styles.countryCode, { color: colors.textPrimary }]}>+91</Text>
+                </View>
+                <TextInput
+                  value={phoneInput}
+                  onChangeText={(text) => {
+                    setError(null);
+                    setPhoneInput(normalizePhoneDigits(text));
+                  }}
+                  placeholder="Enter 10-digit number"
+                  placeholderTextColor={colors.placeholder}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                  style={[styles.phoneTextInput, { color: colors.textPrimary }]}
+                />
+                {phoneInput.length > 0 ? (
+                  <Pressable
+                    onPress={() => {
+                      setError(null);
+                      setPhoneInput('');
+                    }}
+                    hitSlop={8}
+                  >
+                    <Feather name="x-circle" size={18} color={colors.textTertiary} />
+                  </Pressable>
+                ) : null}
+              </View>
+
+              {error ? (
+                <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
+              ) : null}
+            </ScrollView>
+
+            <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+              <PrimaryButton
+                label={sending ? 'Sending OTP...' : 'Send OTP'}
+                onPress={handleSendOtp}
+                disabled={!isPhoneValid || sending}
+                style={[styles.fullBtn, (!isPhoneValid || sending) && styles.disabledBtn]}
+              />
+            </View>
+          </>
+        ) : (
+          <>
+            <ScrollView
+              contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={[styles.illustration, { backgroundColor: '#E6001218' }]}>
+                <Feather name="smartphone" size={48} color="#E60012" />
+              </View>
+
+              <Text style={[styles.title, { color: colors.textPrimary }]}>Enter OTP</Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                We have sent a 6-digit OTP to {formatPhone(activePhone)}
               </Text>
-            )}
-          </Pressable>
 
-          <Pressable onPress={handleBack} style={styles.editRow}>
-            <Feather name="edit-2" size={14} color={colors.textSecondary} />
-            <Text style={[styles.editText, { color: colors.textSecondary }]}>
-              Edit mobile number in profile
-            </Text>
-          </Pressable>
-        </ScrollView>
+              <OtpInput
+                value={otp}
+                onChange={setOtp}
+                disabled={locked || sending}
+                hasError={Boolean(error)}
+                length={otpMeta.otpLength}
+              />
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
-          <PrimaryButton
-            label="Verify OTP"
-            onPress={handleVerify}
-            disabled={!canVerify}
-            style={styles.fullBtn}
-          />
-        </View>
+              {error ? (
+                <Text style={[styles.errorText, { color: colors.destructive }]}>{error}</Text>
+              ) : null}
+
+              {locked ? (
+                <Text style={[styles.errorText, { color: colors.destructive }]}>
+                  Too many invalid attempts. Please request a new OTP.
+                </Text>
+              ) : null}
+
+              <Pressable
+                onPress={handleResend}
+                disabled={resendSeconds > 0 || sending}
+                style={styles.resendRow}
+              >
+                {sending ? (
+                  <ActivityIndicator size="small" color="#E60012" />
+                ) : (
+                  <Text
+                    style={[
+                      styles.resendText,
+                      {
+                        color: resendSeconds > 0 ? colors.textTertiary : '#E60012',
+                      },
+                    ]}
+                  >
+                    Resend OTP{resendSeconds > 0 ? ` (${formatTimer(resendSeconds)})` : ''}
+                  </Text>
+                )}
+              </Pressable>
+
+              <Pressable onPress={handleChangePhone} style={styles.editRow}>
+                <Feather name="edit-2" size={14} color={colors.textSecondary} />
+                <Text style={[styles.editText, { color: colors.textSecondary }]}>
+                  Change mobile number
+                </Text>
+              </Pressable>
+            </ScrollView>
+
+            <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
+              <PrimaryButton
+                label="Verify OTP"
+                onPress={handleVerify}
+                disabled={!canVerify}
+                style={[styles.fullBtn, !canVerify && styles.disabledBtn]}
+              />
+            </View>
+          </>
+        )}
       </KeyboardAvoidingView>
     </View>
   );
@@ -279,16 +393,26 @@ export function OtpVerificationScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
+  overflowHidden: { overflow: 'hidden' },
+  headerChrome: { zIndex: 2 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
+    paddingHorizontal: 4,
+    paddingBottom: 6,
+  },
+  headerBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: typography.fontWeight.semibold,
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 16,
+    fontFamily: 'Inter_700Bold',
   },
   content: {
     paddingHorizontal: spacing.lg,
@@ -314,6 +438,36 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: spacing.lg,
+  },
+  phoneInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 54,
+    gap: 10,
+  },
+  countryPrefix: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingRight: 10,
+    borderRightWidth: 1,
+    height: 28,
+  },
+  flagText: {
+    fontSize: 16,
+  },
+  countryCode: {
+    fontSize: typography.fontSize.md,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  phoneTextInput: {
+    flex: 1,
+    fontSize: typography.fontSize.md,
+    fontWeight: typography.fontWeight.medium,
+    letterSpacing: 1,
   },
   errorText: {
     fontSize: typography.fontSize.sm,
@@ -345,6 +499,9 @@ const styles = StyleSheet.create({
   },
   fullBtn: {
     width: '100%',
+  },
+  disabledBtn: {
+    opacity: 0.55,
   },
   expiredWrap: {
     flex: 1,

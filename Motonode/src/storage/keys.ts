@@ -6,6 +6,7 @@ export const StorageKeys = {
   ONBOARDED: 'motonode_onboarded',
   CART: 'motonode_cart',
   WISHLIST: 'motonode_wishlist',
+  SAVED_POSTS: '@motonode_saved_posts',
   THEME_MODE: 'theme_mode',
   DEALER_TYPE: '@motonode_dealer_type',
   BUSINESS_PROFILE: '@motonode_business_profile',
@@ -42,6 +43,7 @@ export const USER_SCOPED_KEYS = [
   StorageKeys.CUSTOMER_BOOKINGS,
   StorageKeys.CART,
   StorageKeys.WISHLIST,
+  StorageKeys.SAVED_POSTS,
   StorageKeys.SELECTED_DELIVERY_ADDRESS_ID,
   StorageKeys.PENDING_LOGIN_GREETING,
 ];

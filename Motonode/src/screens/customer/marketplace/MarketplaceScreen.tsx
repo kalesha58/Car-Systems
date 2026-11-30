@@ -33,6 +33,7 @@ import {
   DEFAULT_PRODUCT_FILTERS,
   DEFAULT_SERVICE_FILTERS,
   DEFAULT_VEHICLE_FILTERS,
+  getActiveSortLabel,
   MarketplaceFilterSheet,
   type MarketplaceFilterTab,
   type ProductFilters,
@@ -43,6 +44,7 @@ import { MarketplaceTabs } from '@components/marketplace/MarketplaceTabs';
 import { CustomerStackRoutes, CustomerTabRoutes } from '@constants/routes';
 import { useServiceBooking } from '@context/ServiceBookingContext';
 import { useAuth } from '@context/AuthContext';
+import { useWishlist } from '@context/WishlistContext';
 import { useMobileVerificationGate } from '@context/MobileVerificationContext';
 import { useDealerVehiclesCatalog, useProducts, useServicesCatalog } from '@hooks/useCatalogData';
 import { useBreakpoint } from '@hooks/useBreakpoint';
@@ -80,6 +82,7 @@ type CustomerStackParamList = {
   [CustomerStackRoutes.ServiceDetail]: { id: string };
   [CustomerStackRoutes.ServiceBookingDateTime]: { serviceId: string };
   [CustomerStackRoutes.DriveDetail]: { id: string };
+  [CustomerStackRoutes.Wishlist]: undefined;
 };
 
 type MarketplaceScreenNavigationProp = CompositeNavigationProp<
@@ -95,6 +98,7 @@ export function MarketplaceScreen() {
   const route = useRoute<RouteProp<CustomerTabParamList, typeof CustomerTabRoutes.Marketplace>>();
   const { startBooking } = useServiceBooking();
   const { user, logout } = useAuth();
+  const { wishlist } = useWishlist();
   const { runWithMobileCheck } = useMobileVerificationGate();
   const { products, loading: productsLoading } = useProducts(50);
   const [productSpecs, setProductSpecs] = useState<IProductKindSpec[]>([]);
@@ -121,8 +125,9 @@ export function MarketplaceScreen() {
     const tab = route.params?.initialTab;
     if (typeof tab === 'number' && tab >= 0 && tab <= 3) {
       setActiveTab(tab);
+      navigation.setParams({ initialTab: undefined });
     }
-  }, [route.params?.initialTab]);
+  }, [navigation, route.params?.initialTab]);
 
   const filterTab: MarketplaceFilterTab | null =
     activeTab === 0 ? 'products' : activeTab === 1 ? 'vehicles' : activeTab === 2 ? 'services' : null;
@@ -130,6 +135,9 @@ export function MarketplaceScreen() {
   const activeFilterCount = filterTab
     ? countActiveFilters(filterTab, productFilters, vehicleFilters, serviceFilters)
     : 0;
+  const activeSortLabel = filterTab
+    ? getActiveSortLabel(filterTab, productFilters, vehicleFilters, serviceFilters)
+    : null;
 
   const filteredProducts = useMemo(
     () => filterProducts(products, productFilters),
@@ -244,12 +252,28 @@ export function MarketplaceScreen() {
               )}
             </Pressable>
             <Pressable
+              onPress={() => navigation.navigate(CustomerStackRoutes.Wishlist)}
+              style={styles.iconBtn}
+            >
+              <Feather name="heart" size={20} color="#ffffff" />
+              {wishlist.length > 0 && (
+                <View style={styles.headerFilterDot}>
+                  <Text style={styles.headerFilterDotText}>
+                    {wishlist.length > 99 ? '99+' : wishlist.length}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+            <Pressable
               onPress={() => navigation.navigate(CustomerStackRoutes.Search)}
               style={styles.iconBtn}
             >
               <Feather name="search" size={20} color="#ffffff" />
             </Pressable>
-            <CartIconButton onPress={() => navigation.navigate(CustomerStackRoutes.Cart)} />
+            <CartIconButton
+              onPress={() => navigation.navigate(CustomerStackRoutes.Cart)}
+              color="#ffffff"
+            />
           </View>
         </View>
       </ChromeHeader>
@@ -266,9 +290,9 @@ export function MarketplaceScreen() {
         {filterTab && (
           <View style={[styles.filterWrapper, { marginHorizontal: -contentPadding }]}>
             <FilterSortRow
-              tab={filterTab}
               filterActive={activeFilterCount > 0}
               activeFilterCount={activeFilterCount}
+              activeSortLabel={activeSortLabel}
               onFilterPress={openFilterSheet}
             />
           </View>
@@ -278,35 +302,35 @@ export function MarketplaceScreen() {
           productsLoading ? (
             <ProductsGridSkeleton />
           ) : (
-          <FlatList
-            key={`mp-products-${columns}`}
-            style={styles.listFlex}
-          data={filteredProducts}
-          keyExtractor={(i) => getProductId(i)}
-          numColumns={columns}
-          contentContainerStyle={[styles.gridContent, { paddingBottom: tabBarPadding }]}
-          columnWrapperStyle={styles.columnWrapper}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <ProductCard
-              product={item}
-              variant="grid"
-              showAddToCart
-              style={styles.gridItem}
-              onPress={() =>
-                navigation.navigate(CustomerStackRoutes.ProductDetail, { id: getProductId(item) })
+            <FlatList
+              key={`mp-products-${columns}`}
+              style={styles.listFlex}
+              data={filteredProducts}
+              keyExtractor={(i) => getProductId(i)}
+              numColumns={columns}
+              contentContainerStyle={[styles.gridContent, { paddingBottom: tabBarPadding }]}
+              columnWrapperStyle={styles.columnWrapper}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <ProductCard
+                  product={item}
+                  variant="grid"
+                  showAddToCart
+                  style={styles.gridItem}
+                  onPress={() =>
+                    navigation.navigate(CustomerStackRoutes.ProductDetail, { id: getProductId(item) })
+                  }
+                />
+              )}
+              ListEmptyComponent={
+                <View style={styles.empty}>
+                  <Feather name="package" size={48} color={colors.textTertiary} />
+                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                    No products found
+                  </Text>
+                </View>
               }
             />
-          )}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Feather name="package" size={48} color={colors.textTertiary} />
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No products found
-              </Text>
-            </View>
-          }
-        />
           )
         )}
 
@@ -314,33 +338,33 @@ export function MarketplaceScreen() {
           vehiclesLoading ? (
             <VehiclesListSkeleton />
           ) : (
-          <FlatList
-            key={`mp-vehicles-${isDesktop ? 2 : 1}`}
-            style={styles.listFlex}
-          data={filteredVehicles}
-          keyExtractor={(i) => getVehicleId(i)}
-          numColumns={isDesktop ? 2 : 1}
-          contentContainerStyle={[styles.listContent, { paddingBottom: tabBarPadding }]}
-          columnWrapperStyle={isDesktop ? styles.columnWrapper : undefined}
-          showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <VehicleCard
-              vehicle={item}
-              style={[styles.vehicleItem, isDesktop && styles.vehicleItemDesktop]}
-              onNavigate={() =>
-                navigation.navigate(CustomerStackRoutes.VehicleDetail, { id: getVehicleId(item) })
+            <FlatList
+              key={`mp-vehicles-${isDesktop ? 2 : 1}`}
+              style={styles.listFlex}
+              data={filteredVehicles}
+              keyExtractor={(i) => getVehicleId(i)}
+              numColumns={isDesktop ? 2 : 1}
+              contentContainerStyle={[styles.listContent, { paddingBottom: tabBarPadding }]}
+              columnWrapperStyle={isDesktop ? styles.columnWrapper : undefined}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => (
+                <VehicleCard
+                  vehicle={item}
+                  style={[styles.vehicleItem, isDesktop && styles.vehicleItemDesktop]}
+                  onNavigate={() =>
+                    navigation.navigate(CustomerStackRoutes.VehicleDetail, { id: getVehicleId(item) })
+                  }
+                />
+              )}
+              ListEmptyComponent={
+                <View style={styles.empty}>
+                  <Feather name="truck" size={48} color={colors.textTertiary} />
+                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                    No vehicles found
+                  </Text>
+                </View>
               }
             />
-          )}
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Feather name="truck" size={48} color={colors.textTertiary} />
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No vehicles found
-              </Text>
-            </View>
-          }
-        />
           )
         )}
 
@@ -348,49 +372,49 @@ export function MarketplaceScreen() {
           servicesLoading ? (
             <ServicesListSkeleton />
           ) : (
-          <ScrollView
-            style={styles.listFlex}
-          contentContainerStyle={[styles.listContent, { paddingBottom: tabBarPadding }]}
-          showsVerticalScrollIndicator={false}
-        >
-          {filteredServices.length === 0 ? (
-            <View style={styles.empty}>
-              <Feather name="tool" size={48} color={colors.textTertiary} />
-              <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                No services match your filters
-              </Text>
-            </View>
-          ) : (
-            servicesByCategory.map(([category, categoryServices]) => (
-              <View key={category} style={styles.serviceCategorySection}>
-                <Text style={[styles.serviceCategoryTitle, { color: colors.textPrimary }]}>
-                  {category}
-                </Text>
-                {categoryServices.map((service) => (
-                  <ServiceCard
-                    key={getServiceId(service)}
-                    service={service}
-                    variant="list"
-                    onNavigate={() =>
-                      navigation.navigate(CustomerStackRoutes.ServiceDetail, { id: getServiceId(service) })
-                    }
-                    onBookPress={() => {
-                      if (!requireAccount(user, logout, 'book a service')) {
-                        return;
-                      }
-                      void runWithMobileCheck(() => {
-                        startBooking(getServiceId(service));
-                        navigation.navigate(CustomerStackRoutes.ServiceBookingDateTime, {
-                          serviceId: getServiceId(service),
-                        });
-                      });
-                    }}
-                  />
-                ))}
-              </View>
-            ))
-          )}
-        </ScrollView>
+            <ScrollView
+              style={styles.listFlex}
+              contentContainerStyle={[styles.listContent, { paddingBottom: tabBarPadding }]}
+              showsVerticalScrollIndicator={false}
+            >
+              {filteredServices.length === 0 ? (
+                <View style={styles.empty}>
+                  <Feather name="tool" size={48} color={colors.textTertiary} />
+                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                    No services match your filters
+                  </Text>
+                </View>
+              ) : (
+                servicesByCategory.map(([category, categoryServices]) => (
+                  <View key={category} style={styles.serviceCategorySection}>
+                    <Text style={[styles.serviceCategoryTitle, { color: colors.textPrimary }]}>
+                      {category}
+                    </Text>
+                    {categoryServices.map((service) => (
+                      <ServiceCard
+                        key={getServiceId(service)}
+                        service={service}
+                        variant="list"
+                        onNavigate={() =>
+                          navigation.navigate(CustomerStackRoutes.ServiceDetail, { id: getServiceId(service) })
+                        }
+                        onBookPress={() => {
+                          if (!requireAccount(user, logout, 'book a service')) {
+                            return;
+                          }
+                          void runWithMobileCheck(() => {
+                            startBooking(getServiceId(service));
+                            navigation.navigate(CustomerStackRoutes.ServiceBookingDateTime, {
+                              serviceId: getServiceId(service),
+                            });
+                          });
+                        }}
+                      />
+                    ))}
+                  </View>
+                ))
+              )}
+            </ScrollView>
           )
         )}
 
@@ -398,60 +422,60 @@ export function MarketplaceScreen() {
           testDrivesLoading ? (
             <MarketplaceDriveListSkeleton />
           ) : (
-          <ScrollView
-            style={styles.listFlex}
-          contentContainerStyle={[styles.listContent, { paddingBottom: tabBarPadding }]}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.bookingCardContainer}>
-            <Text style={[styles.bookingTitle, { color: colors.textPrimary }]}>Your Booked Test Drives</Text>
+            <ScrollView
+              style={styles.listFlex}
+              contentContainerStyle={[styles.listContent, { paddingBottom: tabBarPadding }]}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.bookingCardContainer}>
+                <Text style={[styles.bookingTitle, { color: colors.textPrimary }]}>Your Booked Test Drives</Text>
 
-            {testDrives.length === 0 ? (
-              <View style={styles.empty}>
-                <Feather name="navigation" size={48} color={colors.textTertiary} />
-                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-                  No test drive bookings yet
-                </Text>
-              </View>
-            ) : (
-              testDrives.map((drive) => (
-                <Pressable
-                  key={drive.id}
-                  style={[styles.driveCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-                  onPress={() => navigation.navigate(CustomerStackRoutes.DriveDetail, { id: drive.id })}
-                >
-                  {drive.vehicleImage ? (
-                    <Image source={{ uri: drive.vehicleImage }} style={styles.driveCardImg} />
-                  ) : (
-                    <View style={[styles.driveCardImg, { backgroundColor: colors.muted }]} />
-                  )}
-                  <View style={styles.driveCardInfo}>
-                    <View style={styles.badgeRow}>
-                      <View style={styles.confirmedBadge}>
-                        <Text style={styles.confirmedBadgeText}>{getDriveStatusLabel(drive.status)}</Text>
-                      </View>
-                      <Text style={[styles.driveDate, { color: colors.textSecondary }]}>
-                        {formatTestDriveDate(drive)}
-                      </Text>
-                    </View>
-                    <Text style={[styles.driveName, { color: colors.textPrimary }]}>
-                      {drive.vehicleLabel ?? 'Test Drive'}
+                {testDrives.length === 0 ? (
+                  <View style={styles.empty}>
+                    <Feather name="navigation" size={48} color={colors.textTertiary} />
+                    <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+                      No test drive bookings yet
                     </Text>
-                    {drive.dealerName ? (
-                      <Text style={[styles.driveSubtitle, { color: colors.textSecondary }]}>
-                        Dealer: {drive.dealerName}
-                      </Text>
-                    ) : null}
-                    <View style={styles.viewDetailsRow}>
-                      <Text style={styles.viewDetailsText}>View Booking Details</Text>
-                      <Feather name="arrow-right" size={12} color="#2563EB" />
-                    </View>
                   </View>
-                </Pressable>
-              ))
-            )}
-          </View>
-        </ScrollView>
+                ) : (
+                  testDrives.map((drive) => (
+                    <Pressable
+                      key={drive.id}
+                      style={[styles.driveCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                      onPress={() => navigation.navigate(CustomerStackRoutes.DriveDetail, { id: drive.id })}
+                    >
+                      {drive.vehicleImage ? (
+                        <Image source={{ uri: drive.vehicleImage }} style={styles.driveCardImg} />
+                      ) : (
+                        <View style={[styles.driveCardImg, { backgroundColor: colors.muted }]} />
+                      )}
+                      <View style={styles.driveCardInfo}>
+                        <View style={styles.badgeRow}>
+                          <View style={styles.confirmedBadge}>
+                            <Text style={styles.confirmedBadgeText}>{getDriveStatusLabel(drive.status)}</Text>
+                          </View>
+                          <Text style={[styles.driveDate, { color: colors.textSecondary }]}>
+                            {formatTestDriveDate(drive)}
+                          </Text>
+                        </View>
+                        <Text style={[styles.driveName, { color: colors.textPrimary }]}>
+                          {drive.vehicleLabel ?? 'Test Drive'}
+                        </Text>
+                        {drive.dealerName ? (
+                          <Text style={[styles.driveSubtitle, { color: colors.textSecondary }]}>
+                            Dealer: {drive.dealerName}
+                          </Text>
+                        ) : null}
+                        <View style={styles.viewDetailsRow}>
+                          <Text style={styles.viewDetailsText}>View Booking Details</Text>
+                          <Feather name="arrow-right" size={12} color="#2563EB" />
+                        </View>
+                      </View>
+                    </Pressable>
+                  ))
+                )}
+              </View>
+            </ScrollView>
           )
         )}
       </View>
@@ -478,20 +502,19 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   headerRow: {
-    position: 'relative',
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
     minHeight: 36,
   },
   headerTitle: {
     fontSize: 20,
     fontFamily: 'Inter_700Bold',
     color: '#ffffff',
-    textAlign: 'center',
+    flexShrink: 1,
   },
   headerActions: {
-    position: 'absolute',
-    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
